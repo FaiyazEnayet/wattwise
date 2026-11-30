@@ -13,6 +13,15 @@ monthly published power-supply rate.
 The power-supply charge floats monthly with energy markets. The default
 used here ($0.1392/kWh) is the published figure effective October 1,
 2026; pass supply_rate to model any other month.
+
+Note (P10): these are published-rate approximations for the optimizer
+and forecast path. They are NOT the versioned 2026.1 replay schedule
+in `tariff_schedule.json` (used by `decision_analysis.tariff_replay`,
+the browser kernel and the tariff sweep): the replay delivery and
+supply figures differ by design (for example summer peak delivery
+0.2127 here against 0.2217 in the replay schedule), and the two must
+never be substituted for each other. The replay schedule is the
+versioned tariff kernel; this module keeps the published approximation.
 """
 
 import csv
@@ -152,7 +161,11 @@ class Rate180:
 
 
 class Rate194:
-    """PSEG LI standard time-of-day residential rate."""
+    """PSEG LI standard time-of-day residential rate.
+
+    Published-rate approximation; see the module note on why this
+    differs from the versioned 2026.1 replay schedule.
+    """
 
     name = "Rate 194 (time-of-day)"
 

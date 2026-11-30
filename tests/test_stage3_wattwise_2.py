@@ -91,7 +91,12 @@ def _oracle_monthly_costs(profile, plan, supply):
         kwh[op_idx] = row["offpeak_kwh"] / op_idx.sum()
         by_month[row["month"]] = m
     frame = pd.DataFrame({"kwh": kwh}, index=index)
-    costs, _ = tariff_replay(frame, plan, supply)
+    # Synthetic wall-clock grid: it labels the spring-forward 02:00
+    # hour and the fall-back 01:00 hour once each. Those slots price
+    # off-peak/night under either fold interpretation, so the oracle
+    # opts into them explicitly (P10) instead of dropping the labels.
+    costs, _ = tariff_replay(frame, plan, supply,
+                             allow_unresolved_dst=True)
     monthly = costs.groupby(costs.index.to_period("M")).sum()
     return {f"2026-{m:02d}": float(monthly[pd.Period(f"2026-{m:02d}", "M")])
             for m in by_month.values()}

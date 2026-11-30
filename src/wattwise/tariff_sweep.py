@@ -35,7 +35,8 @@ import os
 
 import pandas as pd
 
-from .decision_analysis import DEFAULT_SUPPLY, monthly_supply_history, peak_mask
+from .decision_analysis import (DEFAULT_SUPPLY, load_tariff_schedule,
+                                monthly_supply_history, peak_mask)
 
 CONTROL_PLAN = "194"
 ALTERNATIVE_PLANS = ("180", "195")
@@ -54,29 +55,25 @@ SERVICE_USD_PER_DAY = 0.56
 # a near tie: the choice is load-shape sensitive and worth reviewing.
 NEAR_TIE_USD = 10.0
 
-# (delivery $/kWh, supply multiplier) by (summer, bucket), transcribed
-# from the standardized schedule in decision_analysis.tariff_replay.
+# (delivery $/kWh, supply multiplier) by (summer, bucket), read from
+# the versioned tariff schema (P10): the same table tariff_replay
+# uses, not a second transcribed copy.
+_TARIFF_SCHEMA = load_tariff_schedule()
 _RATE_TABLE = {
-    "194": {
-        (True, "peak"): (0.2217, 1.9505),
-        (False, "peak"): (0.1885, 2.134),
-        (True, "offpeak"): (0.1093, 0.83),
-        (False, "offpeak"): (0.0929, 0.83),
-    },
-    "195": {
-        (True, "night"): (0.0452, 0.60),
-        (False, "night"): (0.045, 0.60),
-        (True, "peak"): (0.2979, 1.7419),
-        (False, "peak"): (0.2440, 1.9688),
-        (True, "offpeak"): (0.1388, 1.0),
-        (False, "offpeak"): (0.0929, 1.0),
-    },
+    plan: {
+        (summer, bucket): (
+            cell["delivery"], cell["supply_multiplier"])
+        for summer in (True, False)
+        for bucket, cell in _TARIFF_SCHEMA["plans"][plan][
+            "summer" if summer else "nonsummer"].items()
+    }
+    for plan in ("194", "195")
 }
 
 # Rate 180 flat delivery $/kWh: nonsummer flat, summer tiered above 250 kWh.
-_RATE180_DELIVERY = 0.1064
-_RATE180_SUMMER_HIGH = 0.1348
-_RATE180_TIER_KWH = 250.0
+_RATE180_DELIVERY = _TARIFF_SCHEMA["plans"]["180"]["delivery"]
+_RATE180_SUMMER_HIGH = _TARIFF_SCHEMA["plans"]["180"]["summer_high_delivery"]
+_RATE180_TIER_KWH = _TARIFF_SCHEMA["plans"]["180"]["tier_kwh"]
 
 CAVEATS = (
     "Standardized 2026 delivery schedule replay; energy and service "

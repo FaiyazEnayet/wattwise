@@ -1,0 +1,94 @@
+{
+  "base_supply_usd_per_kwh": 0.139822,
+  "effective_from": "2026-01-01",
+  "effective_to": null,
+  "night_hours": {
+    "end": 6,
+    "start": 22
+  },
+  "notes": [
+    "Canonical source for the standardized 2026 delivery schedule used by the Python tariff replay, the browser pricing kernel and the tariff sweep. Change the schedule by adding a new versioned entry, never by editing these coefficients in place.",
+    "The delivery and supply figures here are the standardized replay schedule, not the published-rate approximation in rates.py. The two differ by design and must not be substituted for each other.",
+    "A new schedule version is added when a new tariff is published and verified. Dates before effective_from have no schedule in force and must be reported as unknown, never priced with this schedule silently."
+  ],
+  "peak_hours": {
+    "end": 19,
+    "exclude_federal_holidays": true,
+    "start": 15,
+    "weekdays": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "plans": {
+    "180": {
+      "delivery": 0.1064,
+      "summer_high_delivery": 0.1348,
+      "tier_kwh": 250.0
+    },
+    "194": {
+      "nonsummer": {
+        "offpeak": {
+          "delivery": 0.0929,
+          "supply_multiplier": 0.83
+        },
+        "peak": {
+          "delivery": 0.1885,
+          "supply_multiplier": 2.134
+        }
+      },
+      "summer": {
+        "offpeak": {
+          "delivery": 0.1093,
+          "supply_multiplier": 0.83
+        },
+        "peak": {
+          "delivery": 0.2217,
+          "supply_multiplier": 1.9505
+        }
+      }
+    },
+    "195": {
+      "nonsummer": {
+        "night": {
+          "delivery": 0.045,
+          "supply_multiplier": 0.6
+        },
+        "offpeak": {
+          "delivery": 0.0929,
+          "supply_multiplier": 1.0
+        },
+        "peak": {
+          "delivery": 0.244,
+          "supply_multiplier": 1.9688
+        }
+      },
+      "summer": {
+        "night": {
+          "delivery": 0.0452,
+          "supply_multiplier": 0.6
+        },
+        "offpeak": {
+          "delivery": 0.1388,
+          "supply_multiplier": 1.0
+        },
+        "peak": {
+          "delivery": 0.2979,
+          "supply_multiplier": 1.7419
+        }
+      }
+    }
+  },
+  "service_usd_per_day": 0.56,
+  "source": "https://www.psegliny.com/aboutpseglongisland/ratesandtariffs/-/media/A0FDA80A6FE44A45973922422E86BD9E.ashx",
+  "summer_months": [
+    6,
+    7,
+    8,
+    9
+  ],
+  "version": "2026.1"
+}

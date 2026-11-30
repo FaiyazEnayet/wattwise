@@ -4,30 +4,32 @@ const fs=require('node:fs');
 const path=require('node:path');
 const W=require('../dashboard_ui/decisions.js');
 const D=JSON.parse(fs.readFileSync(path.join(__dirname,'../demo/analysis.json'),'utf8'));
+const GOLDEN=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/tariff_golden.json'),'utf8'));
+const SCHEMA=JSON.parse(fs.readFileSync(path.join(__dirname,'../src/wattwise/tariff_schedule.json'),'utf8'));
 const close=(a,b,eps=1e-7)=>assert.ok(Math.abs(a-b)<eps,`${a} differs from ${b}`);
 const bill=D.bills.at(-1);
 test('zero intervention has zero savings and identical load',()=>{
- const r=W.simulate(D.intervals,bill,0,0,4,D.holidays);
+ const r=W.simulate(D.intervals,bill,0,0,4,D.holidays,{allowUnresolvedDst:true});
  close(r.savings,0);close(r.totalKwhBefore,r.totalKwhAfter);
 });
 test('shifting conserves energy and respects receiving capacity',()=>{
- const r=W.simulate(D.intervals,bill,.4,0,4,D.holidays);
+ const r=W.simulate(D.intervals,bill,.4,0,4,D.holidays,{allowUnresolvedDst:true});
  close(r.totalKwhBefore,r.totalKwhAfter);assert.ok(r.savings>=0);
  r.rows.forEach((v,i)=>{if(r.modified[i]>v.kwh+1e-8)assert.ok(r.modified[i]<=1+1e-8);});
 });
 test('combined reduction and shifting do not double count energy',()=>{
- const r=W.simulate(D.intervals,bill,.5,20,4,D.holidays);
+ const r=W.simulate(D.intervals,bill,.5,20,4,D.holidays,{allowUnresolvedDst:true});
  close(r.totalKwhBefore-r.totalKwhAfter,r.removed);
  assert.ok(r.modified.every(v=>v>=-1e-8));
- const extreme=W.simulate(D.intervals,bill,1,10000,4,D.holidays);
+ const extreme=W.simulate(D.intervals,bill,1,10000,4,D.holidays,{allowUnresolvedDst:true});
  close(extreme.totalKwhAfter,0);close(extreme.shifted,0);
 });
 test('full shifting cannot exceed historical premium ceiling',()=>{
- const r=W.simulate(D.intervals,bill,1,0,100,D.holidays);
+ const r=W.simulate(D.intervals,bill,1,0,100,D.holidays,{allowUnresolvedDst:true});
  close(r.savings,bill.shift_ceiling);
 });
 test('JavaScript and Python tariff replay agree',()=>{
- const rows=W.reprice(D.intervals,.139822,D.holidays);
+ const rows=W.reprice(D.intervals,.139822,D.holidays,{allowUnresolvedDst:true});
  for(const r of rows)close(r.total,D.tariffs.find(x=>x.plan===r.plan).subtotal_usd,1e-6);
 });
 test('task scheduling preserves consecutive cycle and obeys deadline',()=>{
@@ -54,6 +56,58 @@ test('intervention matching uses earlier controls and refuses weak overlap',()=>
  if(r.ready){assert.ok(r.matched>=14);for(const m of r.matches)assert.ok(m.controls.every(d=>d<'2026-09-10'));}
  const early=W.matchIntervention(D.daily,D.weather,'2025-09-20');
  assert.equal(early.ready,false);
+});
+test('browser tariff kernel matches the pinned golden vectors',()=>{
+ assert.ok(GOLDEN.fixtures.length>=24);
+ for(const f of GOLDEN.fixtures){
+  const price=W.price(f.timestamp,f.plan,Number(f.supply_usd_per_kwh),D.holidays);
+  close(price,Number(f.expected_price_usd_per_kwh),1e-9);
+  close(price*Number(f.kwh),Number(f.expected_cost_usd),0.01);
+ }
+});
+test('browser tariff table is the versioned schema table, not a copy',()=>{
+ assert.equal(W.tariffSchedule.version,SCHEMA.version);
+ assert.equal(W.tariffSchedule.effectiveFrom,SCHEMA.effective_from);
+ for(const plan of ['194','195']){
+  for(const season of ['summer','nonsummer']){
+   for(const bucket of Object.keys(SCHEMA.plans[plan][season])){
+    const cell=SCHEMA.plans[plan][season][bucket];
+    const got=W.tariffSchedule.plans[plan][season][bucket];
+    assert.deepEqual(got,[cell.delivery,cell.supply_multiplier]);
+   }
+  }
+ }
+ assert.deepEqual(W.tariffSchedule.plans['180'],
+  [SCHEMA.plans['180'].delivery,SCHEMA.plans['180'].summer_high_delivery,SCHEMA.plans['180'].tier_kwh]);
+});
+test('invalid local times are rejected, never silently mapped',()=>{
+ for(const bad of GOLDEN.invalid_timestamps){
+  assert.throws(()=>W.price(bad.timestamp,'194',0.139822,D.holidays),/invalid|nonexistent|ambiguous/i,bad.timestamp);
+  assert.throws(()=>W.validateTimestamp(bad.timestamp));
+ }
+ assert.throws(()=>W.price('2026-03-08T02:30','194',0.139822,D.holidays),/nonexistent/i);
+ assert.throws(()=>W.price('2026-11-01T01:30','194',0.139822,D.holidays),/ambiguous/i);
+});
+test('absent tariff history is explicitly unknown in the browser kernel',()=>{
+ assert.equal(W.scheduleVersion('2026-01-01T00:00'),'2026.1');
+ assert.equal(W.scheduleVersion('2026-12-31T23:45'),'2026.1');
+ assert.equal(W.scheduleVersion('2027-06-15T16:00'),'2026.1');
+ assert.equal(W.scheduleVersion('2025-06-15T16:00'),null);
+ assert.equal(W.scheduleVersion('2025-12-31T16:00'),null);
+});
+test('summer tier crossing splits the interval in the browser replay',()=>{
+ const bill=GOLDEN.tier_crossing_bill_180;
+ const data={timestamps:bill.intervals.map(r=>r.timestamp),kwh:bill.intervals.map(r=>Number(r.kwh))};
+ const rows=W.reprice(data,Number(GOLDEN.supply_usd_per_kwh),D.holidays);
+ close(rows.find(r=>r.plan==='180').energy,Number(bill.expected_energy_usd),0.01);
+});
+test('browser replay rejects unresolved DST labels unless explicitly allowed',()=>{
+ const data={timestamps:['2026-03-08T02:45','2026-03-08T03:45'],kwh:[1,1]};
+ assert.throws(()=>W.reprice(data,0.139822,D.holidays));
+ const rows=W.reprice(data,0.139822,D.holidays,{allowUnresolvedDst:true});
+ assert.ok(rows.find(r=>r.plan==='194').energy>0);
+ const dst=W.reprice({timestamps:['2026-03-08T02:45'],kwh:[1]},0.139822,D.holidays,{allowUnresolvedDst:true});
+ close(dst.find(r=>r.plan==='194').energy,W.price('2026-03-08T03:45','194',0.139822,D.holidays),1e-9);
 });
 test('perfect information is valuable only when the optimal action can change',()=>{
  const r=W.informationValue(0,200,.5,.25,50,1,0);
