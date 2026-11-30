@@ -1,0 +1,464 @@
+{
+  "schema_version": "2026.1",
+  "supply_usd_per_kwh": "0.139822",
+  "note": "Pinned golden vectors for the versioned 2026.1 tariff kernel. Expected values were computed from the standardized rate table with Decimal arithmetic, independently of both implementations.",
+  "fixtures": [
+    {
+      "id": "summer-peak-194",
+      "timestamp": "2026-07-15T16:00",
+      "plan": "194",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": true,
+      "bucket": "peak",
+      "expected_price_usd_per_kwh": "0.4944228110",
+      "expected_cost_usd": "0.49442281100",
+      "schedule_version": "2026.1",
+      "note": "Summer weekday peak, Rate 194"
+    },
+    {
+      "id": "summer-offpeak-194",
+      "timestamp": "2026-07-15T10:00",
+      "plan": "194",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": true,
+      "bucket": "offpeak",
+      "expected_price_usd_per_kwh": "0.22535226",
+      "expected_cost_usd": "0.225352260",
+      "schedule_version": "2026.1",
+      "note": "Summer weekday off-peak, Rate 194"
+    },
+    {
+      "id": "nonsummer-peak-194",
+      "timestamp": "2026-10-07T16:00",
+      "plan": "194",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": false,
+      "bucket": "peak",
+      "expected_price_usd_per_kwh": "0.486880148",
+      "expected_cost_usd": "0.4868801480",
+      "schedule_version": "2026.1",
+      "note": "Nonsummer weekday peak, Rate 194"
+    },
+    {
+      "id": "nonsummer-offpeak-194",
+      "timestamp": "2026-10-07T10:00",
+      "plan": "194",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": false,
+      "bucket": "offpeak",
+      "expected_price_usd_per_kwh": "0.20895226",
+      "expected_cost_usd": "0.208952260",
+      "schedule_version": "2026.1",
+      "note": "Nonsummer weekday off-peak, Rate 194"
+    },
+    {
+      "id": "peak-start-boundary-194",
+      "timestamp": "2026-10-07T15:00",
+      "plan": "194",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": false,
+      "bucket": "peak",
+      "expected_price_usd_per_kwh": "0.486880148",
+      "expected_cost_usd": "0.4868801480",
+      "schedule_version": "2026.1",
+      "note": "Peak window opens at 15:00"
+    },
+    {
+      "id": "peak-end-boundary-194",
+      "timestamp": "2026-10-07T19:00",
+      "plan": "194",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": false,
+      "bucket": "offpeak",
+      "expected_price_usd_per_kwh": "0.20895226",
+      "expected_cost_usd": "0.208952260",
+      "schedule_version": "2026.1",
+      "note": "Peak window closes at 19:00"
+    },
+    {
+      "id": "just-before-peak-194",
+      "timestamp": "2026-10-07T14:45",
+      "plan": "194",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": false,
+      "bucket": "offpeak",
+      "expected_price_usd_per_kwh": "0.20895226",
+      "expected_cost_usd": "0.208952260",
+      "schedule_version": "2026.1",
+      "note": "15 minutes before the peak window"
+    },
+    {
+      "id": "saturday-peak-hour-194",
+      "timestamp": "2026-10-10T16:00",
+      "plan": "194",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": false,
+      "bucket": "offpeak",
+      "expected_price_usd_per_kwh": "0.20895226",
+      "expected_cost_usd": "0.208952260",
+      "schedule_version": "2026.1",
+      "note": "Saturday 16:00 is off-peak"
+    },
+    {
+      "id": "sunday-peak-hour-194",
+      "timestamp": "2026-10-11T16:00",
+      "plan": "194",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": false,
+      "bucket": "offpeak",
+      "expected_price_usd_per_kwh": "0.20895226",
+      "expected_cost_usd": "0.208952260",
+      "schedule_version": "2026.1",
+      "note": "Sunday 16:00 is off-peak"
+    },
+    {
+      "id": "columbus-day-194",
+      "timestamp": "2026-10-12T16:00",
+      "plan": "194",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": false,
+      "bucket": "offpeak",
+      "expected_price_usd_per_kwh": "0.20895226",
+      "expected_cost_usd": "0.208952260",
+      "schedule_version": "2026.1",
+      "note": "Columbus Day 2026 is a federal holiday"
+    },
+    {
+      "id": "mlk-day-194",
+      "timestamp": "2026-01-19T16:00",
+      "plan": "194",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": false,
+      "bucket": "offpeak",
+      "expected_price_usd_per_kwh": "0.20895226",
+      "expected_cost_usd": "0.208952260",
+      "schedule_version": "2026.1",
+      "note": "MLK Day 2026 is a federal holiday"
+    },
+    {
+      "id": "juneteenth-194",
+      "timestamp": "2026-06-19T16:00",
+      "plan": "194",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": true,
+      "bucket": "offpeak",
+      "expected_price_usd_per_kwh": "0.22535226",
+      "expected_cost_usd": "0.225352260",
+      "schedule_version": "2026.1",
+      "note": "Juneteenth 2026, summer holiday"
+    },
+    {
+      "id": "independence-observed-194",
+      "timestamp": "2026-07-03T16:00",
+      "plan": "194",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": true,
+      "bucket": "offpeak",
+      "expected_price_usd_per_kwh": "0.22535226",
+      "expected_cost_usd": "0.225352260",
+      "schedule_version": "2026.1",
+      "note": "Independence Day observed 2026, summer holiday"
+    },
+    {
+      "id": "thanksgiving-2025-194",
+      "timestamp": "2025-11-27T16:00",
+      "plan": "194",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": false,
+      "bucket": "offpeak",
+      "expected_price_usd_per_kwh": "0.20895226",
+      "expected_cost_usd": "0.208952260",
+      "schedule_version": "2026.1",
+      "note": "Thanksgiving 2025, holiday spanning years"
+    },
+    {
+      "id": "new-year-schedule-start-194",
+      "timestamp": "2026-01-01T16:00",
+      "plan": "194",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": false,
+      "bucket": "offpeak",
+      "expected_price_usd_per_kwh": "0.20895226",
+      "expected_cost_usd": "0.208952260",
+      "schedule_version": "2026.1",
+      "note": "New Year 2026, schedule effective start day"
+    },
+    {
+      "id": "christmas-194",
+      "timestamp": "2026-12-25T16:00",
+      "plan": "194",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": false,
+      "bucket": "offpeak",
+      "expected_price_usd_per_kwh": "0.20895226",
+      "expected_cost_usd": "0.208952260",
+      "schedule_version": "2026.1",
+      "note": "Christmas 2026"
+    },
+    {
+      "id": "summer-start-194",
+      "timestamp": "2026-06-01T16:00",
+      "plan": "194",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": true,
+      "bucket": "peak",
+      "expected_price_usd_per_kwh": "0.4944228110",
+      "expected_cost_usd": "0.49442281100",
+      "schedule_version": "2026.1",
+      "note": "First summer day, Monday June 1 2026"
+    },
+    {
+      "id": "summer-end-194",
+      "timestamp": "2026-09-30T16:00",
+      "plan": "194",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": true,
+      "bucket": "peak",
+      "expected_price_usd_per_kwh": "0.4944228110",
+      "expected_cost_usd": "0.49442281100",
+      "schedule_version": "2026.1",
+      "note": "Last summer day, Wednesday Sep 30 2026"
+    },
+    {
+      "id": "nonsummer-start-194",
+      "timestamp": "2026-10-01T16:00",
+      "plan": "194",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": false,
+      "bucket": "peak",
+      "expected_price_usd_per_kwh": "0.486880148",
+      "expected_cost_usd": "0.4868801480",
+      "schedule_version": "2026.1",
+      "note": "First nonsummer day, Thursday Oct 1 2026"
+    },
+    {
+      "id": "last-nonsummer-before-summer-194",
+      "timestamp": "2026-05-29T16:00",
+      "plan": "194",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": false,
+      "bucket": "peak",
+      "expected_price_usd_per_kwh": "0.486880148",
+      "expected_cost_usd": "0.4868801480",
+      "schedule_version": "2026.1",
+      "note": "Last nonsummer Friday before summer"
+    },
+    {
+      "id": "night-195",
+      "timestamp": "2026-10-07T23:00",
+      "plan": "195",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": false,
+      "bucket": "night",
+      "expected_price_usd_per_kwh": "0.12889320",
+      "expected_cost_usd": "0.128893200",
+      "schedule_version": "2026.1",
+      "note": "Rate 195 night, nonsummer"
+    },
+    {
+      "id": "night-start-boundary-195",
+      "timestamp": "2026-10-07T22:00",
+      "plan": "195",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": false,
+      "bucket": "night",
+      "expected_price_usd_per_kwh": "0.12889320",
+      "expected_cost_usd": "0.128893200",
+      "schedule_version": "2026.1",
+      "note": "Night window opens at 22:00"
+    },
+    {
+      "id": "night-end-boundary-195",
+      "timestamp": "2026-10-07T06:00",
+      "plan": "195",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": false,
+      "bucket": "offpeak",
+      "expected_price_usd_per_kwh": "0.2327220",
+      "expected_cost_usd": "0.23272200",
+      "schedule_version": "2026.1",
+      "note": "06:00 is day off-peak, not night"
+    },
+    {
+      "id": "just-before-night-end-195",
+      "timestamp": "2026-10-07T05:45",
+      "plan": "195",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": false,
+      "bucket": "night",
+      "expected_price_usd_per_kwh": "0.12889320",
+      "expected_cost_usd": "0.128893200",
+      "schedule_version": "2026.1",
+      "note": "05:45 is still night"
+    },
+    {
+      "id": "summer-peak-195",
+      "timestamp": "2026-07-15T16:00",
+      "plan": "195",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": true,
+      "bucket": "peak",
+      "expected_price_usd_per_kwh": "0.5414559418",
+      "expected_cost_usd": "0.54145594180",
+      "schedule_version": "2026.1",
+      "note": "Summer weekday peak, Rate 195"
+    },
+    {
+      "id": "day-offpeak-195",
+      "timestamp": "2026-10-07T10:00",
+      "plan": "195",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": false,
+      "bucket": "offpeak",
+      "expected_price_usd_per_kwh": "0.2327220",
+      "expected_cost_usd": "0.23272200",
+      "schedule_version": "2026.1",
+      "note": "Rate 195 day off-peak, nonsummer"
+    },
+    {
+      "id": "summer-day-offpeak-195",
+      "timestamp": "2026-07-15T10:00",
+      "plan": "195",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": true,
+      "bucket": "offpeak",
+      "expected_price_usd_per_kwh": "0.2786220",
+      "expected_cost_usd": "0.27862200",
+      "schedule_version": "2026.1",
+      "note": "Rate 195 day off-peak, summer"
+    },
+    {
+      "id": "summer-night-195",
+      "timestamp": "2026-07-15T23:00",
+      "plan": "195",
+      "kwh": "1.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": true,
+      "bucket": "night",
+      "expected_price_usd_per_kwh": "0.12909320",
+      "expected_cost_usd": "0.129093200",
+      "schedule_version": "2026.1",
+      "note": "Rate 195 night, summer"
+    },
+    {
+      "id": "zero-kwh-194",
+      "timestamp": "2026-10-07T16:00",
+      "plan": "194",
+      "kwh": "0.0",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": false,
+      "bucket": "peak",
+      "expected_price_usd_per_kwh": "0.486880148",
+      "expected_cost_usd": "0",
+      "schedule_version": "2026.1",
+      "note": "Zero kWh costs zero at the peak price"
+    },
+    {
+      "id": "two-half-kwh-peak-194",
+      "timestamp": "2026-10-07T16:00",
+      "plan": "194",
+      "kwh": "2.5",
+      "supply_usd_per_kwh": "0.139822",
+      "summer": false,
+      "bucket": "peak",
+      "expected_price_usd_per_kwh": "0.486880148",
+      "expected_cost_usd": "1.2172003700",
+      "schedule_version": "2026.1",
+      "note": "2.5 kWh at the nonsummer peak price"
+    }
+  ],
+  "tier_crossing_bill_180": {
+    "month": "2026-07",
+    "intervals": [
+      {
+        "timestamp": "2026-07-01T00:00",
+        "kwh": "100.0"
+      },
+      {
+        "timestamp": "2026-07-02T00:00",
+        "kwh": "100.0"
+      },
+      {
+        "timestamp": "2026-07-03T00:00",
+        "kwh": "100.0"
+      }
+    ],
+    "expected_energy_usd": "75.286600",
+    "note": "300 kWh in a summer month crosses the 250 kWh tier; only the kWh above 250 pay the high delivery rate."
+  },
+  "invalid_timestamps": [
+    {
+      "timestamp": "2026-03-08T02:30",
+      "reason": "nonexistent spring-forward hour in America/New_York"
+    },
+    {
+      "timestamp": "2026-11-01T01:30",
+      "reason": "ambiguous fall-back hour in America/New_York"
+    },
+    {
+      "timestamp": "2026-10-07T25:00",
+      "reason": "hour 25 is out of range"
+    },
+    {
+      "timestamp": "2026-02-30T16:00",
+      "reason": "February 30 is not a calendar date"
+    },
+    {
+      "timestamp": "2026-10-07T16:60",
+      "reason": "minute 60 is out of range"
+    },
+    {
+      "timestamp": "2026-10-07T16:00:60",
+      "reason": "second 60 is out of range"
+    },
+    {
+      "timestamp": "not-a-date",
+      "reason": "malformed timestamp"
+    },
+    {
+      "timestamp": "2026-10-07 16:00",
+      "reason": "missing T separator"
+    }
+  ],
+  "unknown_history": [
+    {
+      "date": "2025-06-15",
+      "reason": "no tariff schedule in force before 2026-01-01"
+    },
+    {
+      "date": "2025-12-31",
+      "reason": "no tariff schedule in force before 2026-01-01"
+    },
+    {
+      "version": "1999.1",
+      "reason": "unknown tariff schedule version"
+    }
+  ]
+}

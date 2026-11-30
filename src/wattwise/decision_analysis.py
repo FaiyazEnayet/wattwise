@@ -15,6 +15,7 @@ import sys
 from dataclasses import dataclass
 from itertools import permutations
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
@@ -30,10 +31,9 @@ DEFAULT_SUPPLY = 0.139822  # September 2026 published base PSC, scenario input
 class TariffSchedule:
     """One archived, effective-dated version of the delivery tariff.
 
-    `effective_to=None` means the version is still in force. The price
-    formulas in `tariff_replay` currently implement the single verified
-    schedule below; a successor version is added here (never by editing
-    this entry) when a new schedule is published and verified.
+    `effective_to=None` means the version is still in force. A
+    successor version is added (never by editing this entry) when a
+    new schedule is published and verified.
     """
 
     version: str
@@ -43,13 +43,42 @@ class TariffSchedule:
     source: str
 
 
+_SCHEMA_PATH = Path(__file__).resolve().parent / "tariff_schedule.json"
+
+
+def load_tariff_schedule(path=None) -> dict:
+    """The versioned tariff rule schema (P10 single source of truth).
+
+    The delivery and supply coefficients in this file are the only
+    copy: `tariff_replay`, the tariff sweep and the browser kernel
+    tests all read them from here, so the three copies can no longer
+    drift apart. The browser kernel carries the same table and the
+    contract tests assert it cell by cell.
+    """
+    with open(path or _SCHEMA_PATH) as f:
+        return json.load(f)
+
+
+_TARIFF_SCHEMA = load_tariff_schedule()
+
+
+def _schema_cell(plan: str, summer: bool, bucket: str):
+    """(delivery $/kWh, supply multiplier) for one schema cell."""
+    cell = _TARIFF_SCHEMA["plans"][plan][
+        "summer" if summer else "nonsummer"][bucket]
+    return cell["delivery"], cell["supply_multiplier"]
+
+
 TARIFF_SCHEDULES = (
     TariffSchedule(
-        version="2026.1",
-        effective_from=dt.date(2026, 1, 1),
-        effective_to=None,
-        plans=("180", "194", "195"),
-        source=RATE_SOURCE,
+        version=_TARIFF_SCHEMA["version"],
+        effective_from=dt.date.fromisoformat(
+            _TARIFF_SCHEMA["effective_from"]),
+        effective_to=(
+            dt.date.fromisoformat(_TARIFF_SCHEMA["effective_to"])
+            if _TARIFF_SCHEMA["effective_to"] else None),
+        plans=tuple(_TARIFF_SCHEMA["plans"]),
+        source=_TARIFF_SCHEMA["source"],
     ),
 )
 
@@ -60,6 +89,104 @@ def schedule_in_force(on: dt.date, schedules=TARIFF_SCHEDULES) -> TariffSchedule
         if s.effective_from <= on and (s.effective_to is None or on <= s.effective_to):
             return s
     raise LookupError(f"no tariff schedule in force on {on}")
+
+
+def tariff_version_on(on) -> str:
+    """Tariff schedule version in force on `on`; LookupError if none.
+
+    `on` may be a date, a datetime or a pandas Timestamp. A date with
+    no schedule in force is explicitly unknown, never priced with
+    another year's schedule.
+    """
+    if isinstance(on, dt.datetime):
+        on = on.date()
+    elif hasattr(on, "date"):
+        on = on.date()
+    return schedule_in_force(on).version
+
+
+_NY = ZoneInfo("America/New_York")
+
+
+def _is_nonexistent_wall_time(moment: dt.datetime) -> bool:
+    """True if a naive wall time never occurs in America/New_York."""
+    aware = moment.replace(tzinfo=_NY)
+    back = aware.astimezone(dt.timezone.utc).astimezone(_NY)
+    return back.replace(tzinfo=None) != moment
+
+
+def _is_ambiguous_wall_time(moment: dt.datetime) -> bool:
+    """True if a naive wall time occurs twice in America/New_York."""
+    first = moment.replace(tzinfo=_NY, fold=0)
+    second = moment.replace(tzinfo=_NY, fold=1)
+    return first.utcoffset() != second.utcoffset()
+
+
+def _dst_transition_dates(year: int):
+    """(spring-forward date, fall-back date) for America/New_York."""
+    spring = fall = None
+    day = dt.date(year, 3, 1)
+    while day.month == 3:
+        if day.weekday() == 6 and _is_nonexistent_wall_time(
+                dt.datetime(year, 3, day.day, 2, 0)):
+            spring = day
+            break
+        day += dt.timedelta(days=1)
+    day = dt.date(year, 11, 1)
+    while day.month == 11:
+        if day.weekday() == 6 and _is_ambiguous_wall_time(
+                dt.datetime(year, 11, day.day, 1, 0)):
+            fall = day
+            break
+        day += dt.timedelta(days=1)
+    return spring, fall
+
+
+def find_unresolved_dst_labels(index) -> dict:
+    """Nonexistent and ambiguous wall labels in an interval index.
+
+    Returns {"nonexistent": [...], "ambiguous": [...]} as
+    "YYYY-MM-DDTHH:MM" strings. Only the spring-forward 02:00 hour
+    can be nonexistent and only the fall-back 01:00 hour can be
+    ambiguous, so only rows on those two dates are inspected.
+    """
+    index = pd.DatetimeIndex(index)
+    nonexistent, ambiguous = [], []
+    transitions = {y: _dst_transition_dates(y)
+                   for y in {ts.year for ts in index}}
+    for ts in index:
+        spring, fall = transitions[ts.year]
+        day = ts.date()
+        if spring is not None and day == spring and ts.hour == 2:
+            nonexistent.append(ts.strftime("%Y-%m-%dT%H:%M"))
+        elif fall is not None and day == fall and ts.hour == 1:
+            ambiguous.append(ts.strftime("%Y-%m-%dT%H:%M"))
+    return {"nonexistent": nonexistent, "ambiguous": ambiguous}
+
+
+def validate_local_times(index, allow_unresolved_dst=False):
+    """Raise on wall times that are not valid America/New_York times.
+
+    Nonexistent spring-forward labels and ambiguous fall-back labels
+    are rejected instead of being silently mapped to a valid local
+    hour. Pass allow_unresolved_dst=True only for the measured meter
+    export, whose DST-day labels are already flagged by
+    `interval_quality` and whose price buckets are identical under
+    either fold interpretation (peak never falls in 01:00-02:59).
+    """
+    if allow_unresolved_dst:
+        return index
+    found = find_unresolved_dst_labels(index)
+    bad = found["nonexistent"] + found["ambiguous"]
+    if bad:
+        kinds = []
+        if found["nonexistent"]:
+            kinds.append(f"nonexistent: {found['nonexistent']}")
+        if found["ambiguous"]:
+            kinds.append(f"ambiguous: {found['ambiguous']}")
+        raise ValueError(
+            "invalid America/New_York wall times: " + "; ".join(kinds))
+    return index
 
 
 def monthly_supply_history(details: pd.DataFrame) -> dict:
@@ -163,22 +290,38 @@ def reconcile_bills(iv, details):
 
 
 def tariff_replay(iv, plan='194', supply=DEFAULT_SUPPLY, schedule_version=None,
-                  supply_history=None):
+                  supply_history=None, allow_unresolved_dst=False):
     """2026 delivery schedule plus one declared PSC for the same historical load.
 
     This standardized scenario excludes taxes and adjustments and is not a
     reconstruction of historical alternative bills. Summer 180 blocks reset
     monthly in this scenario; actual billing-day proration needs the tariff.
 
-    WW4 versioning (additive; defaults keep the declared scenario above):
-    `schedule_version` pins an archived TariffSchedule and rejects any
-    interval outside its effective range, instead of silently pricing
-    other years with this schedule. `supply_history` (from
-    `monthly_supply_history`) prices each interval with its own month's
-    realized supply price and rejects months the history does not cover.
+    Prices come from the versioned schema in `tariff_schedule.json`
+    (schedule 2026.1), the same table the browser kernel and the
+    tariff sweep use. WW4 versioning (additive; defaults keep the
+    declared scenario above): `schedule_version` pins an archived
+    TariffSchedule and rejects any interval outside its effective
+    range, instead of silently pricing other years with this schedule.
+    `supply_history` (from `monthly_supply_history`) prices each
+    interval with its own month's realized supply price and rejects
+    months the history does not cover. Invalid wall times are
+    rejected: nonexistent spring-forward and ambiguous fall-back
+    labels raise unless `allow_unresolved_dst` is passed explicitly
+    for the measured meter export (see `validate_local_times`).
+    Negative or non-finite energy is rejected, never priced.
     """
     if not np.isfinite(supply) or supply < 0:
         raise ValueError('Supply rate must be finite and nonnegative')
+    if not isinstance(iv.index, pd.DatetimeIndex):
+        raise ValueError('tariff_replay needs a DatetimeIndex')
+    if iv.index.tz is not None:
+        raise ValueError(
+            'tariff_replay takes naive America/New_York wall times')
+    kwh = iv.kwh.to_numpy(dtype=float)
+    if not np.isfinite(kwh).all() or (kwh < 0).any():
+        raise ValueError('Energy must be finite and nonnegative')
+    validate_local_times(iv.index, allow_unresolved_dst)
     if schedule_version is not None:
         match = [s for s in TARIFF_SCHEDULES if s.version == schedule_version]
         if not match:
@@ -202,29 +345,44 @@ def tariff_replay(iv, plan='194', supply=DEFAULT_SUPPLY, schedule_version=None,
     summer = iv.index.month.isin([6, 7, 8, 9])
     peak = peak_mask(iv.index)
     if plan == '194':
-        price = np.where(peak, np.where(summer, .2217 + 1.9505 * supply,
-                                                      .1885 + 2.134 * supply),
-                                      np.where(summer, .1093, .0929) + .83 * supply)
+        d_sp, m_sp = _schema_cell('194', True, 'peak')
+        d_np, m_np = _schema_cell('194', False, 'peak')
+        d_so, m_so = _schema_cell('194', True, 'offpeak')
+        d_no, m_no = _schema_cell('194', False, 'offpeak')
+        price = np.where(peak, np.where(summer, d_sp + m_sp * supply,
+                                                      d_np + m_np * supply),
+                                      np.where(summer, d_so + m_so * supply,
+                                                        d_no + m_no * supply))
     elif plan == '195':
         night = (iv.index.hour >= 22) | (iv.index.hour < 6)
-        price = np.where(night, np.where(summer, .0452, .045) + .60 * supply,
-                        np.where(peak, np.where(summer, .2979 + 1.7419 * supply,
-                                                          .2440 + 1.9688 * supply),
-                                       np.where(summer, .1388, .0929) + supply))
+        d_sn, m_sn = _schema_cell('195', True, 'night')
+        d_nn, m_nn = _schema_cell('195', False, 'night')
+        d_sp, m_sp = _schema_cell('195', True, 'peak')
+        d_np, m_np = _schema_cell('195', False, 'peak')
+        d_so, m_so = _schema_cell('195', True, 'offpeak')
+        d_no, m_no = _schema_cell('195', False, 'offpeak')
+        price = np.where(night, np.where(summer, d_sn + m_sn * supply,
+                                                      d_nn + m_nn * supply),
+                        np.where(peak, np.where(summer, d_sp + m_sp * supply,
+                                                          d_np + m_np * supply),
+                                       np.where(summer, d_so + m_so * supply,
+                                                         d_no + m_no * supply)))
     elif plan == '180':
         # Split the threshold-crossing interval, not a marginal rate on all kWh.
+        tier = _TARIFF_SCHEMA["plans"]["180"]["tier_kwh"]
+        d_flat = _TARIFF_SCHEMA["plans"]["180"]["delivery"]
+        d_high = _TARIFF_SCHEMA["plans"]["180"]["summer_high_delivery"]
         groups = iv.kwh.groupby(iv.index.to_period('M'))
         before = groups.cumsum() - iv.kwh
-        low = np.minimum(iv.kwh, np.maximum(250 - before, 0))
+        low = np.minimum(iv.kwh, np.maximum(tier - before, 0))
         high = iv.kwh - low
-        delivery = np.where(summer, low * .1064 + high * .1348, iv.kwh * .1064)
+        delivery = np.where(summer, low * d_flat + high * d_high, iv.kwh * d_flat)
         price = delivery / np.maximum(iv.kwh.to_numpy(), 1e-12) + supply
     else:
         raise ValueError('Unknown tariff plan')
     energy = iv.kwh.to_numpy() * price
     costs = pd.Series(energy, index=iv.index)
     return costs, np.asarray(price)
-
 
 def shapley_bill_change(old, new):
     """Exact symmetric attribution over usage, timing, rates and fixed items."""
@@ -476,7 +634,10 @@ def open_bill_forecast(iv, daily, forecast, billing_history, supply=DEFAULT_SUPP
     sofar = float(observed.kwh.sum())
     totals = [sofar + partial + sum(forecast[key][i] for i in indices)
               for key in ['prediction', 'lo', 'hi']]
-    energy_cost, _ = tariff_replay(observed, '194', supply)
+    # Measured export: its DST-day wall labels are flagged by
+    # interval_quality and price identically under either fold.
+    energy_cost, _ = tariff_replay(observed, '194', supply,
+                                   allow_unresolved_dst=True)
     if sofar <= 0:
         return {'available': False, 'reason': 'Positive observed energy is required for the declared price-mix assumption.'}
     average_price = float(energy_cost.sum()) / sofar
@@ -742,7 +903,8 @@ def build_report(root):
     replay=iv[(iv.index>=pd.Timestamp('2025-10-01')) & (iv.index<pd.Timestamp('2026-10-01'))]
     tariffs=[]
     for name in ['180','194','195']:
-        cost,_=tariff_replay(replay,name)
+        # Measured export: see the DST note at the open-bill replay.
+        cost,_=tariff_replay(replay,name,allow_unresolved_dst=True)
         monthly=cost.resample('MS').sum()
         tariffs.append({'plan':name,'energy_usd':float(cost.sum()),'service_usd':365*.56,
                         'subtotal_usd':float(cost.sum()+365*.56),
