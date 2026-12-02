@@ -101,6 +101,7 @@ Every published number in the Evidence table traces to a registered run in `expe
 | `forecast-tournament-e1` | Forecast model tournament (E1) | `demo/forecast_tournament.json` | `python scripts/run_forecast_tournament.py` |
 | `frozen-report-v1-2-0` | Frozen report (November 2026 inputs) | `demo/analysis.json` | `python scripts/make_dashboard.py` |
 | `neural-benchmark-fixed` | Neural forecaster benchmark (FIXED-neural) | `demo/neural_forecast.json` | `python scripts/run_neural_forecast.py` |
+| `weather-falsification-e4` | Weather association falsification (E4) | `demo/weather_falsification.json` | `python scripts/run_weather_falsification.py` |
 <!-- END REGISTERED RUNS -->
 
 ## Limitations
