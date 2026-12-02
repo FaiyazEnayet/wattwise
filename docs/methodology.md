@@ -72,6 +72,14 @@ Future multiday forecasts are recursive. Their empirical bands resample seven-da
 
 The open-bill projection runs only while the billing history declares a period as unbilled. The October 2 to November 3 period was projected that way (its last partial day completed from a recent same-weekday daily estimate minus energy already observed, future energy priced from the declared tariff assumption and the period's observed weighted price mix) until its bill was issued in November 2026. The history currently declares no open period, so the report carries the projection as unavailable rather than inventing a period boundary. A projection is a planning subtotal excluding taxes, adjustments and supply-price uncertainty, not an issued bill.
 
+## Weather falsification
+
+The question is whether weather improves next-day daily prediction beyond the earlier weekday baseline. Five candidates (linear cooling degree-days with a tuned threshold, lagged temperature, a humidity interaction, ridge shrinkage, and a constrained tree) are evaluated on the last 84 usable days as walk-forward origins. The first 56 origins select the CDD threshold; the final 28 are a locked holdout evaluated once. Two regimes are reported separately: realized weather (the target day's reanalysis temperature and humidity, which measures conditional association only) and operational weather (a persistence forecast, the previous day's means, which is what is available at issuance). No forecast archive exists in this repository, so persistence is the honest operational proxy.
+
+The decision rule is fixed before evaluation: weather improves prediction only if the best operational-regime candidate beats the weekday baseline and a weekday-only regression fit on the same 240-day window by at least 5 percent one-step MAE on the locked holdout. The second comparison is an attribution guard: candidates fit weekday indicators plus weather, so beating the 56-day median baseline alone can come from re-estimating the weekday pattern rather than from weather.
+
+On this dataset the answer is no. The best operational candidate, the constrained tree, is 3.5 percent worse than the weekday baseline on the locked holdout (1.785 versus 1.754 kWh/day). The best realized-regime improvement is 4.4 percent (humidity interaction, 1.709 kWh/day), below the 5 percent margin, and realized weather never counts as a pass. The tuned CDD threshold is 72 F. Full results are in `demo/weather_falsification.json` and registered as run `weather-falsification-e4`. No fitted AC saving attribution is produced.
+
 ## Intervention notebook
 
 Interventions, dates, cost and confounder notes are stored in local browser storage, with JSON import and export.
