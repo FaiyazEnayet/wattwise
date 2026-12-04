@@ -25,6 +25,8 @@ jobs:
           node-version: "22"
       - name: Verify browser decision arithmetic
         run: node --test tests/test_dashboard_math.cjs
+      - name: Run runtime benchmark
+        run: python evaluation/benchmark_runtime.py
       - name: Rebuild real data dashboard
         run: python scripts/make_dashboard.py
       - name: Verify frozen outputs match a clean rebuild
