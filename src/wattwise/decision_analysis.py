@@ -13,6 +13,7 @@ import platform
 import subprocess
 import sys
 from dataclasses import dataclass
+from functools import lru_cache
 from itertools import permutations
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -203,10 +204,31 @@ def monthly_supply_history(details: pd.DataFrame) -> dict:
     return out
 
 
+@lru_cache(maxsize=32)
+def _federal_holidays_cached(start, end):
+    """One built holiday calendar for one normalized date range."""
+    return USFederalHolidayCalendar().holidays(start, end)
+
+
+def _federal_holidays(start, end):
+    """Federal holidays in [start, end], built once per date range.
+
+    Building the holiday calendar is the expensive part of peak_mask
+    (about 120 ms for the full history), and a report build used to
+    rebuild it on every call, once per bill and once per day. Ranges
+    repeat heavily within a build, so built calendars are cached by
+    their normalized endpoints, at most 32 ranges. Entries are plain
+    DatetimeIndex values, only read by callers, and never depend on
+    caller state.
+    """
+    key = (pd.Timestamp(start).normalize(), pd.Timestamp(end).normalize())
+    return _federal_holidays_cached(key[0], key[1])
+
+
 def peak_mask(index):
     """Apply the published weekday window using every represented year."""
     index = pd.DatetimeIndex(index)
-    holidays = USFederalHolidayCalendar().holidays(index.min().normalize(), index.max().normalize())
+    holidays = _federal_holidays(index.min().normalize(), index.max().normalize())
     return ((index.weekday < 5) & (index.hour >= 15) & (index.hour < 19)
             & ~index.normalize().isin(holidays))
 
@@ -266,11 +288,13 @@ def interval_quality(iv):
 def reconcile_bills(iv, details):
     """Bill boundaries are [start, end), matching portal day counts."""
     records = []
+    peak_all = peak_mask(iv.index)
     for _, row in details.iterrows():
         a, b = pd.Timestamp(row.period_start), pd.Timestamp(row.period_end)
-        seg = iv[(iv.index >= a) & (iv.index < b)]
+        in_period = (iv.index >= a) & (iv.index < b)
+        seg = iv[in_period]
         full = iv.index.min() <= a and iv.index.max() + pd.Timedelta(minutes=15) >= b
-        peak = float(seg.loc[peak_mask(seg.index), 'kwh'].sum()) if len(seg) else 0.0
+        peak = float(iv.kwh[in_period & peak_all].sum()) if len(seg) else 0.0
         kwh = float(seg.kwh.sum())
         pp = float(row.del_peak_rate + row.sup_peak_rate)
         op = float(row.del_offpeak_rate + row.sup_offpeak_rate)
@@ -465,8 +489,18 @@ def predict_daily(history, dates, method):
         raise ValueError('Unknown forecasting model')
     coefficients = None
     def features(s, day):
-        lag = lambda n: float(s.get(day-pd.Timedelta(days=n), s.tail(28).median()))
-        past = s[s.index < day].tail(7)
+        def lag(n):
+            # The fallback median is only computed when the lagged day
+            # is actually missing. Evaluating it eagerly as a default
+            # argument ran a median over every lag lookup, which the
+            # profile showed as the dominant cost of the forecast.
+            target = day - pd.Timedelta(days=n)
+            if target in s.index:
+                return float(s.loc[target])
+            return float(s.tail(28).median())
+        # Callers already restrict s to days before `day`, so the
+        # extra boolean mask over the whole series added nothing.
+        past = s.tail(7)
         return [1., lag(7), lag(14), lag(28), float(past.mean()),
                 *[(day.weekday() == d) * 1. for d in range(1,7)]]
     if method == 'ridge_ar':
@@ -481,7 +515,8 @@ def predict_daily(history, dates, method):
     for day in pd.DatetimeIndex(dates):
         past = history[history.index < day]
         if method == 'weekly_naive':
-            value = past.get(day-pd.Timedelta(days=7), past.tail(28).median())
+            target = day - pd.Timedelta(days=7)
+            value = past.loc[target] if target in past.index else past.tail(28).median()
         elif method == 'weekday_median':
             recent = past.tail(56)
             value = recent[recent.index.weekday == day.weekday()].median()
@@ -913,13 +948,28 @@ def build_report(root):
     attribution=[{'from':a['period_start'],'to':b['period_start'],
                    'change':b['bill_usd']-a['bill_usd'],
                    'components':shapley_bill_change(a,b)} for a,b in zip(bills,bills[1:])]
+    # One peak mask and one overnight mask over the full history, then
+    # per-day sums accumulated in index order. The daily loop used to
+    # rescan all intervals and rebuild the holiday calendar for every
+    # day. bincount accumulates each day's values in index order, the
+    # same order the per-day sums used, so the numbers are unchanged.
+    day_index = iv.index.normalize()
+    day_codes, day_values = pd.factorize(day_index, sort=True)
+    kwh_values = iv.kwh.to_numpy(dtype=float)
+    peak_all = peak_mask(iv.index)
+    overnight_all = iv.index.hour < 6
+    peak_by_day = np.bincount(day_codes, weights=np.where(peak_all, kwh_values, 0.0), minlength=len(day_values))
+    overnight_by_day = np.bincount(day_codes, weights=np.where(overnight_all, kwh_values, 0.0), minlength=len(day_values))
+    kw_max_by_day = iv.kw.groupby(day_index).max()
+    peak_lookup = dict(zip(day_values, peak_by_day))
+    overnight_lookup = dict(zip(day_values, overnight_by_day))
     drows=[]
     for day,r in daily.iterrows():
-        seg=iv[iv.index.normalize()==day]
-        pk=float(seg.loc[peak_mask(seg.index),'kwh'].sum())
-        overnight=float(seg.loc[seg.index.hour<6,'kwh'].sum())
+        pk=float(peak_lookup.get(day, 0.0))
+        overnight=float(overnight_lookup.get(day, 0.0))
+        kw_max = float(kw_max_by_day[day]) if day in kw_max_by_day.index else float('nan')
         drows.append({'date':str(day.date()),'kwh':float(r['sum']),'peak_kwh':pk,
-                      'overnight_kwh':overnight,'kw_max':float(seg.kw.max()),
+                      'overnight_kwh':overnight,'kw_max':kw_max,
                       'intervals':int(r['count']),'quality':r.quality})
     hourly=iv.kwh.resample('h').sum()
     weekday_heat=hourly.groupby([hourly.index.weekday,hourly.index.hour]).mean().unstack().reindex(index=range(7),columns=range(24))
@@ -932,7 +982,7 @@ def build_report(root):
     forecast = forecast_analysis(daily)
     history = pd.read_csv(root/'demo/pseg_bills.csv', parse_dates=['period_start', 'period_end'])
     report = {'schema_version':1,'dataset_sha256':hashlib.sha256(path.read_bytes()).hexdigest(),
-            'holidays':[d.strftime('%Y-%m-%d') for d in USFederalHolidayCalendar().holidays('2025-01-01','2030-12-31')],
+            'holidays':[d.strftime('%Y-%m-%d') for d in _federal_holidays('2025-01-01','2030-12-31')],
             'household':{'region':'Long Island, NY','ac':'individual room units',
                          'heating':'building paid; excluded','ev':False,'solar':'not confirmed'},
             'quality':quality,'daily':drows,'bills':bills,'attribution':attribution,
