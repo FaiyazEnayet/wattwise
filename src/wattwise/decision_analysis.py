@@ -314,7 +314,8 @@ def reconcile_bills(iv, details):
 
 
 def tariff_replay(iv, plan='194', supply=DEFAULT_SUPPLY, schedule_version=None,
-                  supply_history=None, allow_unresolved_dst=False):
+                  supply_history=None, allow_unresolved_dst=False,
+                  tier_periods=None):
     """2026 delivery schedule plus one declared PSC for the same historical load.
 
     This standardized scenario excludes taxes and adjustments and is not a
@@ -334,6 +335,11 @@ def tariff_replay(iv, plan='194', supply=DEFAULT_SUPPLY, schedule_version=None,
     labels raise unless `allow_unresolved_dst` is passed explicitly
     for the measured meter export (see `validate_local_times`).
     Negative or non-finite energy is rejected, never priced.
+    `tier_periods` (P5, Rate 180 only) is a sequence of
+    (start, end) billing-period boundaries; the summer tier then
+    resets at each period start instead of each calendar month, so
+    the billing-day proration uncertainty can be bounded. Intervals
+    outside every listed period keep the calendar-month reset.
     """
     if not np.isfinite(supply) or supply < 0:
         raise ValueError('Supply rate must be finite and nonnegative')
@@ -396,7 +402,21 @@ def tariff_replay(iv, plan='194', supply=DEFAULT_SUPPLY, schedule_version=None,
         tier = _TARIFF_SCHEMA["plans"]["180"]["tier_kwh"]
         d_flat = _TARIFF_SCHEMA["plans"]["180"]["delivery"]
         d_high = _TARIFF_SCHEMA["plans"]["180"]["summer_high_delivery"]
-        groups = iv.kwh.groupby(iv.index.to_period('M'))
+        if tier_periods is not None:
+            # Billing-period reset: the tier cumulative restarts at
+            # each period start; intervals outside every listed period
+            # keep the calendar-month reset.
+            codes = np.full(len(iv), -1, dtype=np.int64)
+            for i, (start, end) in enumerate(tier_periods):
+                start, end = pd.Timestamp(start), pd.Timestamp(end)
+                if start >= end:
+                    raise ValueError('tier period must be non-empty')
+                codes[(iv.index >= start) & (iv.index < end)] = i
+            fallback = (iv.index.year * 12 + iv.index.month) + 100000
+            codes = np.where(codes >= 0, codes, fallback)
+            groups = iv.kwh.groupby(codes)
+        else:
+            groups = iv.kwh.groupby(iv.index.to_period('M'))
         before = groups.cumsum() - iv.kwh
         low = np.minimum(iv.kwh, np.maximum(tier - before, 0))
         high = iv.kwh - low

@@ -60,6 +60,38 @@ function matchIntervention(daily,weather,date){
  return{ready:true,matched:matches.length,post:after.length,effect:mean(effects),low:samples[60],high:samples[540],matches,
  note:'Controls are earlier days within 90 days, same weekday and within 5°F, at most four per day. Controls may be reused. The block band is conditional on the matches and does not include control-selection uncertainty. Household changes and other confounding remain; this is an observational estimate.'};
 }
+function sensitivity(data,supplyGrid,holidays,options){
+ /* Interval-level rate sensitivity (P5), mirroring
+    wattwise.tariff_sensitivity: the annual differential at every
+    documented supply value, the exact break-even crossing, and the
+    monthly negative-regret count, all from reprice. Alternative
+    rates are eligibility-dependent; no figure is a promised saving
+    or an actual household bill. */
+ if(!Array.isArray(supplyGrid)||!supplyGrid.length)throw Error('Supply grid must be a non-empty array');
+ supplyGrid.forEach(s=>finite(s,'Supply price'));
+ const plans={};
+ for(const plan of ['180','195']){
+  const diffAt=s=>{const rows=reprice(data,s,holidays,options);return rows.find(r=>r.plan===plan).energy-rows.find(r=>r.plan==='194').energy;};
+  const d0=diffAt(0),d1=diffAt(1),slope=d1-d0;
+  const breakEven=slope===0?null:-d0/slope;
+  const bySupply=supplyGrid.map(supply=>{
+   const rows=reprice(data,supply,holidays,options);
+   const alt=rows.find(r=>r.plan===plan),control=rows.find(r=>r.plan==='194');
+   const monthly=alt.monthly.map((v,i)=>v-control.monthly[i]);
+   return {supply_usd_per_kwh:supply,annual_control_usd:control.energy,annual_alternative_usd:alt.energy,
+    annual_differential_usd:alt.energy-control.energy,
+    months_alternative_wins:monthly.filter(d=>d<0).length,
+    months_alternative_loses:monthly.filter(d=>d>0).length,monthly};
+  });
+  plans[plan]={label:'eligibility-dependent',bySupply,
+   break_even_supply_usd_per_kwh:breakEven,
+   break_even_in_documented_range:breakEven!==null&&breakEven>=supplyGrid[0]&&breakEven<=supplyGrid[supplyGrid.length-1],
+   crossing_direction:breakEven===null?null:(slope<0?'alternative_wins_above':'alternative_wins_below'),
+   axis:'supply_usd_per_kwh',source:'https://www.psegliny.com/aboutpseglongisland/ratesandtariffs/-/media/A0FDA80A6FE44A45973922422E86BD9E.ashx',
+   source_date:'2026-01-01',tariff_version:TARIFF_SCHEDULE.version,threshold:breakEven};
+ }
+ return {control:'194',supply_grid_usd_per_kwh:supplyGrid,source:'https://www.psegliny.com/aboutpseglongisland/ratesandtariffs/-/media/A0FDA80A6FE44A45973922422E86BD9E.ashx',source_date:'2026-01-01',tariff_version:TARIFF_SCHEDULE.version,plans};
+}
 function informationValue(lowKwh,highKwh,pHigh,price,cost,years,discount=.04){
  [lowKwh,highKwh,price,cost,years,discount].forEach(v=>finite(v,'Decision input'));
  if(highKwh<lowKwh||pHigh<0||pHigh>1||!Number.isFinite(pHigh)||years<=0)throw Error('Require high saving at least low saving, a probability from 0 to 1, and a positive horizon');
@@ -70,5 +102,5 @@ function informationValue(lowKwh,highKwh,pHigh,price,cost,years,discount=.04){
  return{low,high,expected,bestNow,perfect,evpi:Math.max(0,perfect-bestNow),annuity,
         breakEven:high===low?null:-low/(high-low),action:expected>0?'Intervention':'No purchase'};
 }
-const api={sum,peak,price,reprice,simulate,schedule,shapley,matchIntervention,informationValue,validateTimestamp,scheduleVersion,tariffSchedule:TARIFF_SCHEDULE};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.WattWise=api;
+const api={sum,peak,price,reprice,sensitivity,simulate,schedule,shapley,matchIntervention,informationValue,validateTimestamp,scheduleVersion,tariffSchedule:TARIFF_SCHEDULE};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.WattWise=api;
 })(typeof window==='undefined'?globalThis:window);
