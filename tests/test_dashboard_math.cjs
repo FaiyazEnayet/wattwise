@@ -117,3 +117,33 @@ test('perfect information is valuable only when the optimal action can change',(
  close(W.informationValue(400,500,.5,.25,50,1,0).evpi,0);
  assert.throws(()=>W.informationValue(500,400,.5,.25,50,1,0));
 });
+test('browser sensitivity agrees with the Python tariff replay',()=>{
+ const grid=[0.10995316159250586,0.12275806451612903,0.12538071065989848,0.12540372670807454,0.12562248995983935,0.1266013071895425,0.13528125,0.1392,0.139822,0.13985576923076923,0.14456043956043954,0.15682539682539684,0.15986206896551725,0.16543478260869565,0.17940928270042195];
+ const s=W.sensitivity(D.intervals,grid,D.holidays,{allowUnresolvedDst:true});
+ assert.equal(s.control,'194');
+ assert.equal(s.tariff_version,'2026.1');
+ assert.equal(s.source_date,'2026-01-01');
+ const base195=s.plans['195'].bySupply.find(r=>r.supply_usd_per_kwh===0.139822);
+ const base180=s.plans['180'].bySupply.find(r=>r.supply_usd_per_kwh===0.139822);
+ close(base195.annual_differential_usd,-12.712874466587891,1e-6);
+ close(base180.annual_differential_usd,4.448563196090049,1e-6);
+ assert.equal(base195.months_alternative_wins,8);
+ assert.equal(base195.months_alternative_loses,4);
+ assert.equal(base180.months_alternative_wins,6);
+ assert.equal(base180.months_alternative_loses,6);
+ close(s.plans['195'].break_even_supply_usd_per_kwh,-2.5666837834146348,1e-6);
+ close(s.plans['180'].break_even_supply_usd_per_kwh,0.06942397956563615,1e-6);
+ assert.equal(s.plans['195'].break_even_in_documented_range,false);
+ assert.equal(s.plans['180'].break_even_in_documented_range,false);
+ assert.equal(s.plans['195'].crossing_direction,'alternative_wins_above');
+ assert.equal(s.plans['180'].crossing_direction,'alternative_wins_below');
+ for(const plan of ['180','195']){
+  const p=s.plans[plan];
+  assert.equal(p.label,'eligibility-dependent');
+  assert.equal(p.axis,'supply_usd_per_kwh');
+  assert.ok(p.source.startsWith('https://'));
+  assert.equal(p.threshold,p.break_even_supply_usd_per_kwh);
+ }
+ assert.throws(()=>W.sensitivity(D.intervals,[],D.holidays));
+ assert.throws(()=>W.sensitivity(D.intervals,[-0.1],D.holidays));
+});
