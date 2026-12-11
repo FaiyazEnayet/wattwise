@@ -59,4 +59,4 @@ __all__ = [
     "tariff_from_spec",
 ]
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"
