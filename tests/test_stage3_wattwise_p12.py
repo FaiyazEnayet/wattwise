@@ -44,7 +44,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = {
     "daily": "407493f114de5b3497900d827e494c27dedf06271fd38d0c93d74fa1ae08d84b",
     "tariffs": "5a10b94c223b4c2409a1a0bf1351ebca4921a48a85b27e5aed7509f3be2989f7",
-    "bills": "f5dc1a5def429f7214a8b5600236e0cb22c08e0c48ae2488d13edcc665fbff20",
+    "bills": "5cf814d6cf81201e7554d42dcff5d8193b13391359fb8d950fd541a53385ccd2",
     "summary": "aa7760a14562afc6d170ccc0cc7240b27e8aa4edaa7f15cc77ecb4c7f7348bb3",
     "shapes": "fcfd3a5d55777b1d52cc6500a6dbe1353506508cea93ac05bb35733057f28f87",
     "forecast.models": "4bc17ec4451e3690f6e9bcbee4b643a04f3986cc289ec17c524ed48385909eb4",
@@ -55,8 +55,13 @@ GOLDEN = {
     "attribution": "f4055af8892500945fd93b7cd12fec44b959a11be3ab0371c247510f8c2e914f",
     "weekday_heatmap": "1ddaf9b2c873a0b21de6bd979f0f7c9d425c9ba73cfd3a79f16211240ba73483",
     "intervals": "b4e7f36aa2107d4463ddb5644a793891d8fc0ee7b055417caa8c461c82930ccf",
-    "whole-minus-manifest": "51825e30714bfa5e9e6234eff429ecc575cb0f6d7482349db8588c3b2d0a4406",
+    "whole-minus-manifest": "91df2e29c924660039625aefb9388dd031e5777e5406e66a7773ae21c2237ef4",
 }
+
+# P6 re-recorded "bills" and "whole-minus-manifest" (only): reconcile_bills
+# now carries per-period billing-coverage fields and interval_quality
+# carries the typed audit events and day states. Every previously pinned
+# bill value is byte-identical; all other section hashes are unchanged.
 
 
 def _section_hash(value):

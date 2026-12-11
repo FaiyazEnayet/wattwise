@@ -24,6 +24,13 @@ import scipy
 from pandas.tseries.holiday import USFederalHolidayCalendar
 from scipy.optimize import lsq_linear
 
+from wattwise.contracts import (
+    DataQualityEvent,
+    DataQualityKind,
+    InvalidExportError,
+    audit_intervals,
+)
+
 RATE_SOURCE = 'https://www.psegliny.com/aboutpseglongisland/ratesandtariffs/-/media/A0FDA80A6FE44A45973922422E86BD9E.ashx'
 DEFAULT_SUPPLY = 0.139822  # September 2026 published base PSC, scenario input
 
@@ -238,13 +245,39 @@ def read_intervals(path):
     required = {'Start', 'kWh', 'kW'}
     if not required.issubset(frame):
         raise ValueError('Interval CSV requires Start, kWh and kW columns')
-    frame['timestamp'] = pd.to_datetime(frame['Start'], format='%m/%d/%Y %I:%M:%S %p', errors='raise')
+    stamps = pd.to_datetime(frame['Start'], format='%m/%d/%Y %I:%M:%S %p', errors='raise')
+    # Duplicates first: an interleaved duplicate also breaks file
+    # order, and the duplicate is the finding that matters.
+    if stamps.duplicated().any():
+        dupes = sorted({str(ts) for ts in stamps[stamps.duplicated()]})
+        raise InvalidExportError(
+            'Duplicate wall timestamps require meter timezone or fold metadata; never sum blindly',
+            [DataQualityEvent(DataQualityKind.DUPLICATE, ts,
+                              'timestamp appears more than once in the export; never summed blindly',
+                              'error') for ts in dupes])
+    # Non-monotonic file order is rejected, not re-sorted silently:
+    # a shuffled export is a data-quality event, not a sorted frame.
+    if not stamps.is_monotonic_increasing:
+        bad = stamps[stamps < stamps.shift().fillna(stamps.iloc[0])]
+        first = bad.iloc[0] if len(bad) else stamps.iloc[0]
+        raise InvalidExportError(
+            'Non-monotonic export order; rows are not re-sorted silently',
+            [DataQualityEvent(DataQualityKind.NON_MONOTONIC,
+                              first.strftime('%Y-%m-%d %H:%M:%S'),
+                              'export order goes back in time; rows are not re-sorted silently',
+                              'error')])
+    frame['timestamp'] = stamps
     frame = frame.rename(columns={'kWh': 'kwh', 'kW': 'kw'}).set_index('timestamp').sort_index()
     frame = frame[['kwh', 'kw']].apply(pd.to_numeric, errors='raise')
     if not np.isfinite(frame.to_numpy()).all() or (frame < 0).any().any():
         raise ValueError('Nonfinite or negative readings require explicit export/import semantics')
     if frame.index.has_duplicates:
-        raise ValueError('Duplicate wall timestamps require meter timezone or fold metadata; never sum blindly')
+        dupes = sorted({str(ts) for ts in frame.index[frame.index.duplicated()]})
+        raise InvalidExportError(
+            'Duplicate wall timestamps require meter timezone or fold metadata; never sum blindly',
+            [DataQualityEvent(DataQualityKind.DUPLICATE, ts,
+                              'timestamp appears more than once in the export; never summed blindly',
+                              'error') for ts in dupes])
     return frame
 
 
@@ -271,14 +304,23 @@ def interval_quality(iv):
     daily['usable'] = daily.quality.eq('complete')
     grid = pd.date_range(iv.index.min(), iv.index.max(), freq='15min')
     missing = grid.difference(iv.index)
+    # P6 data-quality state machine: the typed audit refines the
+    # coarse quality flags (a count-complete DST day is a DST
+    # transition, a fall-back day with no fold is unresolved) without
+    # changing any published number above.
+    audit = audit_intervals(iv)
+    flagged = [{'date': str(d.date()), 'count': int(r['count']),
+                'expected': int(r.expected), 'reason': r.quality,
+                'state': audit.day_states.get(str(d.date()))}
+               for d, r in daily[~daily.usable].iterrows()]
     return daily, {
         'rows': len(iv), 'total_kwh': float(iv.kwh.sum()),
         'first': str(iv.index.min()), 'last': str(iv.index.max()),
         'usable_days': int(daily.usable.sum()), 'days': len(daily),
         'missing_wall_slots': [str(t) for t in missing],
-        'flagged_days': [{'date': str(d.date()), 'count': int(r['count']),
-                          'expected': int(r.expected), 'reason': r.quality}
-                         for d, r in daily[~daily.usable].iterrows()],
+        'flagged_days': flagged,
+        'events': [e.as_dict() for e in audit.events],
+        'day_states': dict(audit.day_states),
         'timezone': 'America/New_York assumed from utility service area; CSV has no UTC offset',
         'max_kw': float(iv.kw.max()),
         'kw_rounding_max': float((iv.kw - 4 * iv.kwh).abs().max()),
@@ -294,6 +336,28 @@ def reconcile_bills(iv, details):
         in_period = (iv.index >= a) & (iv.index < b)
         seg = iv[in_period]
         full = iv.index.min() <= a and iv.index.max() + pd.Timedelta(minutes=15) >= b
+        # P6 billing coverage: expected 15-minute slots in [start, end)
+        # from absolute elapsed time (92 on a spring-forward day, 100
+        # on a fall-back day), against the slots actually present.
+        expected_slots = 0
+        cursor = a
+        while cursor < b:
+            day_end = min(cursor.normalize() + pd.Timedelta(days=1), b)
+            start_aware = cursor.tz_localize('America/New_York')
+            end_aware = day_end.tz_localize('America/New_York')
+            expected_slots += int((end_aware.tz_convert('UTC') - start_aware.tz_convert('UTC')).total_seconds() // 900)
+            cursor = day_end
+        present_slots = len(seg)
+        coverage_ratio = (present_slots / expected_slots) if expected_slots else 0.0
+        coverage = ('full' if coverage_ratio == 1.0 else
+                    'partial' if present_slots else 'absent')
+        coverage_events = []
+        if coverage != 'full':
+            coverage_events.append(DataQualityEvent(
+                DataQualityKind.BILLING_COVERAGE, str(a.date()),
+                f'billing period {a.date()}..{b.date()} has {present_slots} of '
+                f'{expected_slots} expected intervals ({coverage})',
+                'warning').as_dict())
         peak = float(iv.kwh[in_period & peak_all].sum()) if len(seg) else 0.0
         kwh = float(seg.kwh.sum())
         pp = float(row.del_peak_rate + row.sup_peak_rate)
@@ -303,6 +367,8 @@ def reconcile_bills(iv, details):
         r = {key: (float(value) if isinstance(value, (int, float, np.number)) else str(value))
              for key, value in row.items()}
         r.update(raw_kwh=kwh, raw_peak_kwh=peak, complete=bool(full),
+                 coverage=coverage, coverage_ratio=float(coverage_ratio),
+                 coverage_events=coverage_events,
                  difference_pct=100 * (kwh / row.kwh - 1),
                  peak_price=pp, offpeak_price=op,
                  energy_charge=float(energy), reconstructed=float(reconstructed),
@@ -763,7 +829,8 @@ REPORT_INPUTS = (
 
 # Changing any of these files changes the analysis rules, so the report's
 # provenance fingerprint must change with them.
-CODE_PATHS = ('src/wattwise/decision_analysis.py',)
+CODE_PATHS = ('src/wattwise/decision_analysis.py',
+              'src/wattwise/contracts.py')
 
 
 class ManifestMismatch(RuntimeError):
