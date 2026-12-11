@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.3.0 - 2026-12-11
 
 ### Data
 - November 2026 monthly update: the interval export now runs through November 7, 2026 (39,800 readings, 4,264.91 kWh). The November supply repeats the last 2,940 existing readings exactly and adds 1,824 new ones; its stitched overlap regions carried a zero-valued placeholder beside the real reading for each timestamp, and the placeholders were dropped, not summed. The October 2026 bill is finalized from its bill email and portal breakdown (Oct 2 to Nov 3, 314 kWh, $102.36; peak 35 / off-peak 279 kWh; energy charges $75, taxes and fees $27) with its utility appliance estimates, replacing the partial row. Interval sums now cover 13 fully billed periods, all within 0.48% of billed energy; the new period reconciles at 313.46 kWh against 314 billed (-0.17%). The frozen report is regenerated from the new inputs; the dashboard payload refresh follows through the dashboard batch. With the October bill issued, the billing history has no declared open period, so the open-bill forecast reports unavailable until the next period is declared.
