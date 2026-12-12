@@ -8,6 +8,8 @@ stated up front. These are planning estimates, not quotes.
 import numpy as np
 import pandas as pd
 
+from .provenance import provenance_block
+
 
 def _tou_bill_from_hourly(net_hourly: pd.Series, rate) -> float:
     """Bill for an hourly net series under a TOU rate.
@@ -62,6 +64,8 @@ def solar_scenario(hourly: pd.Series, rate, system_kw: float = 6.0,
         "simple_payback_years": round(payback_years, 1),
         "assumptions": ("6 kW, 0.82 derate, random cloud 0.35-1.0, "
                         "$2.80/W installed, no export credit, no incentives"),
+        "provenance": provenance_block(
+            "scenario", "current", "wattwise.whatif.solar_scenario"),
     }
 
 
@@ -95,6 +99,8 @@ def ev_scenario(hourly: pd.Series, rate, miles_per_day: float = 30.0,
             100 * (ev_bill - base_bill) / max(extra_kwh_month / 0.30, 1e-9), 1),
         "assumptions": ("0.30 kWh/mile, charged 11 PM-6 AM (off-peak), "
                         "no demand charge modeled"),
+        "provenance": provenance_block(
+            "scenario", "current", "wattwise.whatif.ev_scenario"),
     }
 
 
@@ -131,4 +137,6 @@ def heat_pump_scenario(hourly: pd.Series, temp_f: pd.Series, rate,
         "added_monthly_cost": round(hp_bill - base_bill, 2),
         "assumptions": (f"{heat_kwh_per_hdd} thermal kWh/HDD, COP {cop}, "
                         "heat 6 AM-10 PM, no equipment cost modeled"),
+        "provenance": provenance_block(
+            "scenario", "current", "wattwise.whatif.heat_pump_scenario"),
     }

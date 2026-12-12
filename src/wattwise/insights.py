@@ -18,6 +18,7 @@ import pandas as pd
 
 from .measured import (load_billing_history, load_appliance_estimates,
                        load_intervals, load_monthly)
+from .provenance import provenance_block
 from .rates import (Rate194History, is_peak_hour, FEDERAL_HOLIDAYS_2026)
 
 # Peak drift alert threshold: flag when the current period's peak
@@ -27,6 +28,13 @@ PEAK_DRIFT_THRESHOLD = 0.15
 # Forecast range: +/-15% of the point estimate, roughly the observed
 # month-to-month swing outside the seasonal trend.
 FORECAST_BAND = 0.15
+
+
+def _provenance(source: str) -> dict:
+    """Insights sections are scenarios on measured inputs: the
+    inputs are observed, the projections and what-ifs are modeled,
+    so the weakest label applies to every section."""
+    return provenance_block("scenario", "current", source)
 
 
 def _latest_bill_date(rates: Rate194History) -> str:
@@ -101,6 +109,7 @@ def forecast_next_bill(intervals: pd.DataFrame = None,
         "method": ("trailing 30-day interval total x prior-year "
                    "seasonal factor, priced at the latest measured "
                    "period's exact rates; band +/-15%"),
+        "provenance": _provenance("wattwise.insights.forecast_next_bill"),
     }
 
 
@@ -147,6 +156,7 @@ def peak_drift(intervals: pd.DataFrame = None,
         "period": (str(current["period_start"].date()),
                    str(current["period_end"].date())),
         "rates_from_bill_date": bill_date,
+        "provenance": _provenance("wattwise.insights.peak_drift"),
     }
 
 
@@ -175,7 +185,8 @@ def what_if(peak_shift_pct: float = 0.0, cooling_cut_pct: float = 0.0,
                             anchor_offpeak_kwh)
     total = anchor_peak_kwh + anchor_offpeak_kwh
     out = {"baseline_bill_usd": round(base_bill, 2),
-           "rates_from_bill_date": bill_date}
+           "rates_from_bill_date": bill_date,
+           "provenance": _provenance("wattwise.insights.what_if")}
     if peak_shift_pct:
         shift = anchor_peak_kwh * peak_shift_pct / 100.0
         new_bill = rh.bill_for(bill_date, anchor_peak_kwh - shift,
@@ -237,6 +248,8 @@ def seasonal_outlook(monthly: pd.DataFrame = None,
             "expected_bill_usd": round(bill, 2),
             "source": ("measured" if row["kwh_source"] == "measured"
                        else "portal chart estimate"),
+            "provenance": _provenance(
+                "wattwise.insights.seasonal_outlook"),
         })
     return rows
 
@@ -256,7 +269,8 @@ def cost_drivers(appliance: pd.DataFrame = None) -> list:
     return [{"category": cat,
              "dollars_usd": round(float(val), 2),
              "save_10pct_usd": round(float(val) * 0.10, 2),
-             "save_20pct_usd": round(float(val) * 0.20, 2)}
+             "save_20pct_usd": round(float(val) * 0.20, 2),
+             "provenance": _provenance("wattwise.insights.cost_drivers")}
             for cat, val in ranked.items()]
 
 
@@ -300,6 +314,8 @@ def detect_anomalies(intervals: pd.DataFrame = None,
                 "excess_kwh": round(excess, 2),
                 "excess_usd": round(excess * avg_price, 2),
                 "z_score": round(z, 2),
+                "provenance": _provenance(
+                    "wattwise.insights.detect_anomalies"),
             })
     return flagged
 
@@ -308,6 +324,10 @@ def report() -> str:
     """Full six-section insights report for the latest period."""
     lines = []
     lines.append("=== WattWise insights (measured data) ===")
+    lines.append(
+        "Provenance: scenario (current). Sections are computed from "
+        "measured inputs; forecasts and what-ifs are modeled "
+        "scenarios, not observed bills.")
 
     fc = forecast_next_bill()
     lines.append("\n-- Bill forecast (next 30 days) --")

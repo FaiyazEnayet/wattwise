@@ -27,6 +27,7 @@ import pandas as pd
 from scipy.optimize import LinearConstraint, Bounds, linprog, milp
 
 from .appliances import BY_NAME
+from .provenance import provenance_block
 
 
 class SchedulerInfeasibleError(RuntimeError):
@@ -52,6 +53,8 @@ class OptimizationResult:
     schedule: pd.DataFrame  # appliance x hour kWh
     lower_bound_cost: float | None = None  # relaxed LP cost, MILP results only
     start_hours: dict | None = None  # noninterruptible appliance -> start hour
+    # Optimizer schedules are modeled scenarios, never observations.
+    provenance: dict | None = None
 
 
 def optimize_load_shift(hourly: pd.Series, end_use: pd.DataFrame,
@@ -122,6 +125,9 @@ def optimize_load_shift(hourly: pd.Series, end_use: pd.DataFrame,
         savings_pct=100 * savings / max(cost_before, 1e-9),
         shifted_kwh=shifted,
         schedule=schedule,
+        provenance=provenance_block(
+            "scenario", "current",
+            "wattwise.optimize.optimize_load_shift"),
     )
 
 
@@ -327,6 +333,9 @@ def optimize_consecutive_cycles(hourly: pd.Series, end_use: pd.DataFrame,
         schedule=schedule,
         lower_bound_cost=lp.cost_after,
         start_hours=start_hours,
+        provenance=provenance_block(
+            "scenario", "current",
+            "wattwise.optimize.optimize_consecutive_cycles"),
     )
 
 
@@ -358,4 +367,6 @@ def optimize_month(hourly: pd.Series, end_use: pd.DataFrame,
         savings_pct=100 * savings / max(total_before, 1e-9),
         shifted_kwh=shifted,
         schedule=sched,
+        provenance=provenance_block(
+            "scenario", "current", "wattwise.optimize.optimize_month"),
     )

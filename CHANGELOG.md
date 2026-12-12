@@ -1,4 +1,10 @@
 # Changelog
+
+## Unreleased
+
+### Added
+- Legacy-path quarantine without losing history (P7): new `wattwise.provenance` makes one explicit, read-only distinction among real observed history, historical modeled experiments, and validated current reports. Every generated output now identifies observed, scenario, or demo provenance with current or historical status: what-if scenarios, the bill forecast, optimizer results, insights sections, tariff arithmetic, the demo and measured-anchor metrics, and the household CLI report (operator-declared, with a demo option for synthetic files). Mixed outputs take the weakest label, so the measured-anchor metrics are scenario because their appliance split and optimizer figures are modeled. Demo output can never be marked current, an outdated output whose recorded input digest no longer matches the current inputs cannot be re-marked as current, scenario and demo output cannot be used as a source for household claims, and labeling never alters a number: each label records a fingerprint of the payload's numeric leaves, so a number replaced after labeling is detected. The legacy demo dashboard path now requires an explicit opt-in and points at the validated dashboard path, the legacy entrypoints are collected under the archival `wattwise.legacy` namespace with a migration notice, and existing import paths keep working unchanged. Historical outputs and research history are retained in place with their numbers untouched; the committed demo and measured-anchor metrics gained labels only. Tests prove the canonical pipelines import no modeled appliance splits as observations and that a fixed generated report corpus is fully labeled. Tests: `tests/test_stage3_wattwise_7.py`.
+
 
 ## v1.3.0 - 2026-12-11
 

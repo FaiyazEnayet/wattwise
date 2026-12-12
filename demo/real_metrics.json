@@ -86,5 +86,14 @@
     "sep2026_billed_peak_kwh": 39.0
   },
   "generated_at": "2026-11-08T06:36:22.373853",
-  "data_note": "MEASURED PSEG Long Island data. Period kWh totals, appliance mix and bills come from utility emails (weekly usage summaries, bill notices, appliance dollar estimates) and the utility's customer portal (exact bill history, yearly energy chart, monthly time-of-day summary); see demo/pseg_bills.csv, demo/pseg_monthly.csv and demo/pseg_appliance_estimates.csv. The intraday hourly shape is measured: 15-minute smart-meter intervals (Sep 19 - Oct 1 use each date's own profile; earlier days the measured fall average shape). Only the appliance split within each hour is modeled, so optimizer savings are model outputs on a measured profile."
+  "data_note": "MEASURED PSEG Long Island data. Period kWh totals, appliance mix and bills come from utility emails (weekly usage summaries, bill notices, appliance dollar estimates) and the utility's customer portal (exact bill history, yearly energy chart, monthly time-of-day summary); see demo/pseg_bills.csv, demo/pseg_monthly.csv and demo/pseg_appliance_estimates.csv. The intraday hourly shape is measured: 15-minute smart-meter intervals (Sep 19 - Oct 1 use each date's own profile; earlier days the measured fall average shape). Only the appliance split within each hour is modeled, so optimizer savings are model outputs on a measured profile.",
+  "provenance": {
+    "schema": "wattwise-provenance/1",
+    "kind": "scenario",
+    "status": "historical",
+    "source": "scripts.build_demo.build_measured",
+    "household_claims_allowed": false,
+    "note": "Measured anchors with a modeled appliance split; modeled fields are not observations.",
+    "numeric_fingerprint": "d62d748267b0d4746832b175bb27853f84f03d6468153c45fd99e6de847564e1"
+  }
 }
