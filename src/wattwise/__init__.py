@@ -20,6 +20,15 @@ from .anomalies import daily_anomalies, explain_anomaly, typical_weekday_profile
 from .weather import temperature_sensitivity, degree_days
 from .optimize import (SchedulerInfeasibleError, optimize_consecutive_cycles,
                        optimize_load_shift, optimize_month)
+from .scheduler import (BoundOnlyEstimate, HouseholdLimits,
+                        InfeasibleScheduleError, ScheduleResult,
+                        SchedulingProblem, TaskSpec,
+                        aggregate_shift_bound, brute_force_objective,
+                        capture_baseline, recommend_action,
+                        solve_schedule)
+from .tariff_engine import (TariffPolicy, TariffPolicyMismatchError,
+                            assert_same_policy, flat_policy,
+                            rate194_policy)
 from .tariff_sweep import (documented_supply_grid,
                        monthly_energy_cost,
                        sweep_tariff_assumptions)
@@ -48,6 +57,12 @@ __all__ = [
     "optimize_load_shift", "optimize_month",
     "solar_scenario", "ev_scenario", "heat_pump_scenario",
     "monthly_bill", "compare_plans", "peak_share",
+    "BoundOnlyEstimate", "HouseholdLimits", "InfeasibleScheduleError",
+    "ScheduleResult", "SchedulingProblem", "TaskSpec",
+    "aggregate_shift_bound", "brute_force_objective",
+    "capture_baseline", "recommend_action", "solve_schedule",
+    "TariffPolicy", "TariffPolicyMismatchError", "assert_same_policy",
+    "flat_policy", "rate194_policy",
     "documented_supply_grid", "monthly_energy_cost",
     "sweep_tariff_assumptions",
     "appliance_breakdown", "savings_waterfall",
