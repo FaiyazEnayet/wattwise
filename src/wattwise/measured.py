@@ -86,6 +86,7 @@ import os
 import pandas as pd
 
 from .profile import make_demo_profile
+from .provenance import provenance_block
 
 _DEMO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          "..", "..", "demo")
@@ -355,6 +356,14 @@ def make_measured_profile(seed: int = 7):
     eu = eu * (ANCHOR_KWH / float(eu.sum().sum()))
     total = eu.sum(axis=1)
     total.name = "kwh"
+    # Measured anchors, modeled appliance split: weakest label.
+    block = provenance_block(
+        "scenario", "historical",
+        "wattwise.measured.make_measured_profile",
+        note="Period totals and appliance mix are measured; the "
+             "appliance split within each hour is modeled.")
+    total.attrs["provenance"] = block
+    eu.attrs["provenance"] = block
     return total, eu, temp
 
 

@@ -19,6 +19,8 @@ import datetime as dt
 import numpy as np
 import pandas as pd
 
+from .provenance import provenance_block
+
 
 def _design_matrix(dates: pd.DatetimeIndex, cdd: np.ndarray,
                    hdd: np.ndarray, n_fourier: int = 2,
@@ -155,4 +157,7 @@ def forecast_month_bill(hourly_kwh: pd.Series, rate,
         "bill_hi": price(actual_kwh + hi),
         "daily_forecast": fc,
         "resid_std_kwh": model.resid_std_,
+        "provenance": provenance_block(
+            "scenario", "current",
+            "wattwise.forecast.forecast_month_bill"),
     }

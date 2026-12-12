@@ -59,7 +59,23 @@ def _layout(fig, title, height=380):
     return fig
 
 
-def legacy_main():
+def legacy_main(allow_legacy_demo: bool = False):
+    """Legacy demo dashboard, quarantined behind an explicit opt-in.
+
+    This path renders the seeded synthetic demo profile and
+    demo/metrics.json. It is retained as research history, labeled
+    demo and historical in the provenance registry, and superseded
+    by main(), which renders the validated current report. Calling
+    it without the opt-in is refused so demo output cannot be
+    regenerated as if it were the current dashboard.
+    """
+    if not allow_legacy_demo:
+        from wattwise.provenance import ProvenanceError
+        raise ProvenanceError(
+            "legacy_main renders synthetic demo output (demo, "
+            "historical) and is quarantined; pass "
+            "allow_legacy_demo=True to regenerate it as history, "
+            "or run main() for the validated current dashboard")
     hourly, end_use, temp, m = _load()
     rate = Rate194()
     month = hourly.iloc[-30 * 24:]

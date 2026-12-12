@@ -88,5 +88,14 @@
     }
   ],
   "generated_at": "2026-10-20T00:01:14.189926",
-  "demo_note": "SYNTHETIC demo data (seed 7). Real analysis uses Green Button XML import."
+  "demo_note": "SYNTHETIC demo data (seed 7). Real analysis uses Green Button XML import.",
+  "provenance": {
+    "schema": "wattwise-provenance/1",
+    "kind": "demo",
+    "status": "historical",
+    "source": "scripts.build_demo.main",
+    "household_claims_allowed": false,
+    "note": "Seeded synthetic demo data (seed 7).",
+    "numeric_fingerprint": "e7999e99504cf1470a2462f20353e8c1ba184f21f1778b1ab1f24d008c82e194"
+  }
 }
