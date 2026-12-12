@@ -20,12 +20,14 @@ from .anomalies import daily_anomalies, explain_anomaly, typical_weekday_profile
 from .weather import temperature_sensitivity, degree_days
 from .optimize import (SchedulerInfeasibleError, optimize_consecutive_cycles,
                        optimize_load_shift, optimize_month)
-from .scheduler import (BoundOnlyEstimate, HouseholdLimits,
-                        InfeasibleScheduleError, ScheduleResult,
+from .scheduler import (BoundOnlyEstimate, EndToEndEvaluation,
+                        HouseholdLimits, InfeasibleScheduleError,
+                        PriceScenario, ScheduleCertificate, ScheduleResult,
                         SchedulingProblem, TaskSpec,
                         aggregate_shift_bound, brute_force_objective,
-                        capture_baseline, recommend_action,
-                        solve_schedule)
+                        capture_baseline, evaluate_end_to_end,
+                        price_sensitivity_scenarios, recommend_action,
+                        schedule_payload, solve_schedule, verify_schedule)
 from .tariff_engine import (TariffPolicy, TariffPolicyMismatchError,
                             assert_same_policy, flat_policy,
                             rate194_policy)
@@ -64,10 +66,13 @@ __all__ = [
     "optimize_load_shift", "optimize_month",
     "solar_scenario", "ev_scenario", "heat_pump_scenario",
     "monthly_bill", "compare_plans", "peak_share",
-    "BoundOnlyEstimate", "HouseholdLimits", "InfeasibleScheduleError",
+    "BoundOnlyEstimate", "EndToEndEvaluation", "HouseholdLimits",
+    "InfeasibleScheduleError", "PriceScenario", "ScheduleCertificate",
     "ScheduleResult", "SchedulingProblem", "TaskSpec",
     "aggregate_shift_bound", "brute_force_objective",
-    "capture_baseline", "recommend_action", "solve_schedule",
+    "capture_baseline", "evaluate_end_to_end",
+    "price_sensitivity_scenarios", "recommend_action",
+    "schedule_payload", "solve_schedule", "verify_schedule",
     "TariffPolicy", "TariffPolicyMismatchError", "assert_same_policy",
     "flat_policy", "rate194_policy",
     "documented_supply_grid", "monthly_energy_cost",

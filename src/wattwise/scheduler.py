@@ -28,8 +28,14 @@ a schedule legal before it is priced:
   when measured after the fact, which this module cannot know, so
   every result is labelled calculated_not_measured.
 
-Part 1 scope: the source contract, baseline capture, fixtures and the
-independent brute-force oracle. No performance claim is made here.
+Part 2 completes the engine end to end: multi-day horizons with
+per-slot weekday eligibility, declared power uncertainty carried into
+cap headroom and the recommendation test, an independent schedule
+certificate that recomputes legality and cost from the declaration,
+price-sensitivity scenarios each under its own tariff identity, and a
+data-only payload for display surfaces. Experiments use declared
+fixture tasks only; they are not evidence about any household's
+actual appliances, and no saving here is realized until measured.
 """
 
 import itertools
@@ -41,7 +47,7 @@ import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, milp
 
 from .optimize import SchedulerInfeasibleError
-from .tariff_engine import TariffPolicy
+from .tariff_engine import TariffPolicy, TariffPolicyMismatchError
 
 POWER_SOURCES = ("measured", "declared")
 _EPS = 1e-9
@@ -134,6 +140,11 @@ class SchedulingProblem:
 
     base_load_kw is the preserved meter load per slot; weekday is the
     day the grid falls on (Monday 0), checked against eligible days.
+    A multi-day horizon declares slot_weekdays, one weekday per slot;
+    a cycle is then only placed where every occupied slot falls on an
+    eligible day. With robust_to_power_uncertainty, the combined and
+    circuit caps are checked at each task's declared upper draw
+    (power plus uncertainty); energy and cost stay at nominal power.
     """
 
     tasks: tuple
@@ -141,6 +152,8 @@ class SchedulingProblem:
     base_load_kw: tuple
     limits: HouseholdLimits = field(default_factory=HouseholdLimits)
     weekday: int = 0
+    slot_weekdays: tuple = None
+    robust_to_power_uncertainty: bool = False
 
     def __post_init__(self):
         names = [t.name for t in self.tasks]
@@ -153,6 +166,14 @@ class SchedulingProblem:
             raise ValueError("base_load_kw must be finite and nonnegative")
         if not 0 <= self.weekday <= 6:
             raise ValueError("weekday must be within 0..6")
+        if self.slot_weekdays is not None:
+            days = tuple(self.slot_weekdays)
+            if len(days) != self.tariff.slots:
+                raise ValueError(
+                    "slot_weekdays must match the tariff slot grid")
+            if not all(isinstance(d, int) and 0 <= d <= 6 for d in days):
+                raise ValueError("slot_weekdays must be within 0..6")
+            object.__setattr__(self, "slot_weekdays", days)
         for task in self.tasks:
             if task.deadline_slot > self.tariff.slots:
                 raise ValueError(
@@ -163,6 +184,17 @@ class SchedulingProblem:
     @property
     def horizon_slots(self) -> int:
         return self.tariff.slots
+
+    def weekday_at(self, slot: int) -> int:
+        if self.slot_weekdays is not None:
+            return self.slot_weekdays[slot]
+        return self.weekday
+
+    def cap_power_kw(self, task) -> float:
+        """Draw charged against caps: upper draw when robust, else nominal."""
+        if self.robust_to_power_uncertainty:
+            return task.power_kw + task.power_uncertainty_kw
+        return task.power_kw
 
 
 @dataclass(frozen=True)
@@ -195,6 +227,7 @@ class ScheduleResult:
     tariff_policy_id: str
     tariff_fingerprint: str
     solve_time_s: float
+    power_uncertainty_fraction: float = 0.0
     optimality: str = "proven_optimal"
     savings_status: str = "calculated_not_measured"
 
@@ -219,6 +252,49 @@ class Recommendation:
     reason: str
 
 
+@dataclass(frozen=True)
+class ScheduleCertificate:
+    """Independent recomputation of a schedule against its declaration."""
+
+    valid: bool
+    violations: tuple
+    recomputed_incremental_cost_usd: float
+    recomputed_calculated_savings_usd: float
+    energy_kwh_by_task: dict
+    peak_load_kw: float
+    peak_load_upper_kw: float
+    min_combined_headroom_kw: float
+    tariff_policy_id: str
+    tariff_fingerprint: str
+
+
+@dataclass(frozen=True)
+class PriceScenario:
+    """The same placements repriced under one scaled tariff policy."""
+
+    price_scale: float
+    tariff_policy_id: str
+    tariff_fingerprint: str
+    calculated_savings_usd: float
+    benefit_over_declared_cost_usd: float
+    recommended: bool
+    savings_status: str = "calculated_not_measured"
+
+
+@dataclass(frozen=True)
+class EndToEndEvaluation:
+    """Baseline, proven schedule, bound and scenarios, kept separate."""
+
+    baseline: BaselineCapture
+    result: ScheduleResult
+    bound: BoundOnlyEstimate
+    certificate: ScheduleCertificate
+    scenarios: tuple
+    bound_gap_usd: float
+    recommended_across_scenarios: bool
+    runtime_s: float
+
+
 def _baseline_slots(task):
     if task.baseline_start_slot is None:
         return None
@@ -226,29 +302,52 @@ def _baseline_slots(task):
                        task.baseline_start_slot + task.duration_slots))
 
 
-def _load_profile(problem, placements):
+def _load_profile(problem, placements, cap_power=False, upper_power=False):
     load = list(problem.base_load_kw)
     circuit_load = {}
     for task in problem.tasks:
+        if upper_power:
+            power = task.power_kw + task.power_uncertainty_kw
+        elif cap_power:
+            power = problem.cap_power_kw(task)
+        else:
+            power = task.power_kw
         for slot in placements.get(task.name, ()):
-            load[slot] += task.power_kw
+            load[slot] += power
             if task.circuit is not None:
                 key = (task.circuit, slot)
-                circuit_load[key] = circuit_load.get(key, 0.0) + task.power_kw
+                circuit_load[key] = circuit_load.get(key, 0.0) + power
     return load, circuit_load
+
+
+def _eligible_slot(problem, task, slot):
+    return task.eligible_weekdays is None \
+        or problem.weekday_at(slot) in task.eligible_weekdays
+
+
+def _legal_starts(problem, task):
+    return [start for start in range(
+        task.release_slot, task.deadline_slot - task.duration_slots + 1)
+        if all(_eligible_slot(problem, task, slot)
+               for slot in range(start, start + task.duration_slots))]
+
+
+def _eligible_run_slots(problem, task):
+    return [slot for slot in range(task.release_slot, task.deadline_slot)
+            if _eligible_slot(problem, task, slot)]
 
 
 def _violations(problem, placements):
     violations = []
     for task in problem.tasks:
         slots = placements.get(task.name, ())
-        if task.eligible_weekdays is not None \
-                and problem.weekday not in task.eligible_weekdays:
-            violations.append(f"{task.name}: not eligible on this weekday")
-        if slots and (slots[0] < task.release_slot
-                      or slots[-1] >= task.deadline_slot):
+        if any(not _eligible_slot(problem, task, slot) for slot in slots):
+            violations.append(
+                f"{task.name}: placed on a weekday it is not eligible for")
+        if slots and (min(slots) < task.release_slot
+                      or max(slots) >= task.deadline_slot):
             violations.append(f"{task.name}: outside release/deadline window")
-    load, circuit_load = _load_profile(problem, placements)
+    load, circuit_load = _load_profile(problem, placements, cap_power=True)
     cap = problem.limits.max_simultaneous_load_kw
     if cap is not None:
         for slot, value in enumerate(load):
@@ -311,10 +410,20 @@ def _precheck(problem):
         raise InfeasibleScheduleError(
             "base meter load alone exceeds the combined limit")
     for task in problem.tasks:
-        if task.eligible_weekdays is not None \
-                and problem.weekday not in task.eligible_weekdays:
-            raise InfeasibleScheduleError(
-                f"{task.name}: not eligible on weekday {problem.weekday}")
+        if task.opt_out and task.baseline_start_slot is None:
+            continue
+        if not task.opt_out:
+            if task.interruptible:
+                if len(_eligible_run_slots(problem, task)) \
+                        < task.duration_slots:
+                    raise InfeasibleScheduleError(
+                        f"{task.name}: fewer eligible slots than its "
+                        f"{task.duration_slots}-slot duration")
+            elif not _legal_starts(problem, task):
+                raise InfeasibleScheduleError(
+                    f"{task.name}: no eligible contiguous block between "
+                    f"release {task.release_slot} and deadline "
+                    f"{task.deadline_slot}")
         if task.duration_slots > task.deadline_slot - task.release_slot:
             raise InfeasibleScheduleError(
                 f"{task.name}: {task.duration_slots}-slot cycle cannot fit "
@@ -322,18 +431,19 @@ def _precheck(problem):
                 f"{task.deadline_slot}")
         if task.circuit is not None:
             ccap = problem.limits.circuit_caps_kw.get(task.circuit)
-            if ccap is not None and task.power_kw > ccap + _EPS:
+            if ccap is not None \
+                    and problem.cap_power_kw(task) > ccap + _EPS:
                 raise InfeasibleScheduleError(
-                    f"{task.name}: draw {task.power_kw} kW exceeds the "
-                    f"{task.circuit} circuit cap {ccap} kW")
+                    f"{task.name}: draw {problem.cap_power_kw(task)} kW "
+                    f"exceeds the {task.circuit} circuit cap {ccap} kW")
         if cap is not None and not task.opt_out:
             headroom = max(cap - problem.base_load_kw[s]
                            for s in range(task.release_slot,
                                           task.deadline_slot))
-            if task.power_kw > headroom + _EPS:
+            if problem.cap_power_kw(task) > headroom + _EPS:
                 raise InfeasibleScheduleError(
-                    f"{task.name}: draw {task.power_kw} kW exceeds the "
-                    f"combined-limit headroom in its window")
+                    f"{task.name}: draw {problem.cap_power_kw(task)} kW "
+                    f"exceeds the combined-limit headroom in its window")
 
 
 def solve_schedule(problem: SchedulingProblem, max_variables: int = 20000,
@@ -356,7 +466,8 @@ def solve_schedule(problem: SchedulingProblem, max_variables: int = 20000,
     fixed_placements = {t.name: (_baseline_slots(t) or ())
                         for t in problem.tasks if t.opt_out}
     fixed_load, fixed_circuit = _load_profile(
-        problem, {**{t.name: () for t in movable}, **fixed_placements})
+        problem, {**{t.name: () for t in movable}, **fixed_placements},
+        cap_power=True)
     fixed_task_load = [fixed_load[s] - problem.base_load_kw[s]
                        for s in range(horizon)]
 
@@ -367,15 +478,13 @@ def solve_schedule(problem: SchedulingProblem, max_variables: int = 20000,
     pos = 0
     for task in movable:
         if task.interruptible:
-            slots = list(range(task.release_slot, task.deadline_slot))
+            slots = _eligible_run_slots(problem, task)
             moved = task.inconvenience_cost_usd > 0 \
                 and task.baseline_start_slot is not None
             blocks.append((task, "run", pos, slots, moved))
             pos += len(slots) + (1 if moved else 0)
         else:
-            starts = list(range(
-                task.release_slot,
-                task.deadline_slot - task.duration_slots + 1))
+            starts = _legal_starts(problem, task)
             blocks.append((task, "start", pos, starts, False))
             pos += len(starts)
     n_var = pos
@@ -434,12 +543,13 @@ def solve_schedule(problem: SchedulingProblem, max_variables: int = 20000,
             entries = []
             for task, kind, offset, options, _moved in blocks:
                 if kind == "start":
-                    entries += [(offset + k, task.power_kw)
+                    entries += [(offset + k, problem.cap_power_kw(task))
                                 for k, s in enumerate(options)
                                 if s <= slot < s + task.duration_slots]
                 elif slot in options:
                     entries.append(
-                        (offset + options.index(slot), task.power_kw))
+                        (offset + options.index(slot),
+                         problem.cap_power_kw(task)))
             if entries:
                 add_row(entries, -np.inf,
                         cap - problem.base_load_kw[slot]
@@ -452,12 +562,13 @@ def solve_schedule(problem: SchedulingProblem, max_variables: int = 20000,
                 if task.circuit != circuit:
                     continue
                 if kind == "start":
-                    entries += [(offset + k, task.power_kw)
+                    entries += [(offset + k, problem.cap_power_kw(task))
                                 for k, s in enumerate(options)
                                 if s <= slot < s + task.duration_slots]
                 elif slot in options:
                     entries.append(
-                        (offset + options.index(slot), task.power_kw))
+                        (offset + options.index(slot),
+                         problem.cap_power_kw(task)))
             fixed = fixed_circuit.get((circuit, slot), 0.0)
             if entries or fixed > ccap + _EPS:
                 add_row(entries, -np.inf, ccap - fixed)
@@ -522,6 +633,9 @@ def solve_schedule(problem: SchedulingProblem, max_variables: int = 20000,
         tariff_policy_id=problem.tariff.policy_id,
         tariff_fingerprint=problem.tariff.fingerprint,
         solve_time_s=time.perf_counter() - started,
+        power_uncertainty_fraction=max(
+            (t.power_uncertainty_kw / t.power_kw for t in movable),
+            default=0.0),
     )
 
 
@@ -544,13 +658,13 @@ def aggregate_shift_bound(problem: SchedulingProblem) -> BoundOnlyEstimate:
         if task.opt_out:
             continue
         if task.interruptible:
-            window = sorted(prices[task.release_slot:task.deadline_slot])
+            window = sorted(prices[slot]
+                            for slot in _eligible_run_slots(problem, task))
             cheapest = sum(window[:task.duration_slots])
         else:
             cheapest = min(
                 sum(prices[s:s + task.duration_slots])
-                for s in range(task.release_slot,
-                               task.deadline_slot - task.duration_slots + 1))
+                for s in _legal_starts(problem, task))
         bound += task.power_kw * slot_hours * cheapest
     baseline = capture_baseline(problem)
     return BoundOnlyEstimate(
@@ -567,8 +681,9 @@ def recommend_action(result: ScheduleResult,
     """Recommend only where benefit beats declared cost under sensitivity.
 
     The calculated saving is scaled down and up by the declared price
-    uncertainty; the action is recommended only when even the
-    scaled-down saving exceeds the declared inconvenience cost.
+    uncertainty and by the declared power uncertainty carried on the
+    result; the action is recommended only when even the scaled-down
+    saving exceeds the declared inconvenience cost.
     """
     if not 0.0 <= price_uncertainty_fraction < 1.0:
         raise ValueError("price_uncertainty_fraction must lie in [0, 1)")
@@ -579,8 +694,11 @@ def recommend_action(result: ScheduleResult,
             reason="no legal baseline, so no saving can be claimed")
     saving = result.calculated_savings_usd
     cost = result.declared_inconvenience_usd
-    worst = saving * (1.0 - price_uncertainty_fraction) - cost
-    best = saving * (1.0 + price_uncertainty_fraction) - cost
+    power_fraction = result.power_uncertainty_fraction
+    worst = saving * (1.0 - price_uncertainty_fraction) \
+        * (1.0 - power_fraction) - cost
+    best = saving * (1.0 + price_uncertainty_fraction) \
+        * (1.0 + power_fraction) - cost
     if worst > 0:
         return Recommendation(
             recommended=True, worst_case_benefit_usd=worst,
@@ -612,13 +730,10 @@ def brute_force_objective(problem: SchedulingProblem,
     for task in movable:
         if task.interruptible:
             placements = [tuple(c) for c in itertools.combinations(
-                range(task.release_slot, task.deadline_slot),
-                task.duration_slots)]
+                _eligible_run_slots(problem, task), task.duration_slots)]
         else:
             placements = [tuple(range(s, s + task.duration_slots))
-                          for s in range(
-                              task.release_slot,
-                              task.deadline_slot - task.duration_slots + 1)]
+                          for s in _legal_starts(problem, task)]
         options.append(placements)
         combinations *= max(len(placements), 1)
     if combinations > max_combinations:
@@ -642,3 +757,322 @@ def brute_force_objective(problem: SchedulingProblem,
         if best is None or cost < best:
             best = cost
     return best
+
+
+def verify_schedule(problem: SchedulingProblem,
+                    result: ScheduleResult) -> ScheduleCertificate:
+    """Recompute a schedule from its declaration; trust nothing on it.
+
+    Contiguity, release/deadline windows, eligible weekdays, opt-out
+    placement, combined and circuit caps (at the declared upper draw
+    when the problem is robust), energy conservation, incremental and
+    baseline cost, declared inconvenience, the objective, and the
+    tariff identity are all recomputed. Any mismatch is named in the
+    certificate instead of raising, so a caller can show exactly why
+    a schedule does not certify.
+    """
+    violations = []
+    placements = {}
+    names = {t.name for t in problem.tasks}
+    for name in sorted(set(result.placements) - names):
+        violations.append(f"{name}: placement for an undeclared task")
+    for task in problem.tasks:
+        slots = tuple(result.placements.get(task.name, ()))
+        placements[task.name] = slots
+        if task.name not in result.placements:
+            violations.append(f"{task.name}: no placement")
+            continue
+        if len(set(slots)) != len(slots):
+            violations.append(f"{task.name}: duplicate slots")
+        if any(not isinstance(s, int) or s < 0
+               or s >= problem.horizon_slots for s in slots):
+            violations.append(f"{task.name}: slot outside the horizon")
+            continue
+        if task.opt_out:
+            expected = _baseline_slots(task) or ()
+            if slots != expected:
+                violations.append(
+                    f"{task.name}: opt-out task was moved or dropped")
+            continue
+        if len(slots) != task.duration_slots:
+            violations.append(
+                f"{task.name}: {len(slots)} slots placed, "
+                f"{task.duration_slots} declared")
+        if slots and not task.interruptible and slots != tuple(
+                range(slots[0], slots[0] + len(slots))):
+            violations.append(f"{task.name}: cycle is not contiguous")
+        if slots and (min(slots) < task.release_slot
+                      or max(slots) >= task.deadline_slot):
+            violations.append(
+                f"{task.name}: outside release/deadline window")
+        if any(not _eligible_slot(problem, task, s) for s in slots):
+            violations.append(
+                f"{task.name}: placed on a weekday it is not eligible for")
+
+    safe = {name: tuple(s for s in slots
+                        if isinstance(s, int)
+                        and 0 <= s < problem.horizon_slots)
+            for name, slots in placements.items()}
+    cap_load, circuit_load = _load_profile(problem, safe, cap_power=True)
+    nominal_load, _ = _load_profile(problem, safe)
+    upper_load, _ = _load_profile(problem, safe, upper_power=True)
+    cap = problem.limits.max_simultaneous_load_kw
+    if cap is not None:
+        for slot, value in enumerate(cap_load):
+            if value > cap + _EPS:
+                violations.append(
+                    f"slot {slot}: load {value:.3f} kW over the "
+                    f"{cap:.3f} kW combined limit")
+    for (circuit, slot), value in sorted(circuit_load.items()):
+        ccap = problem.limits.circuit_caps_kw.get(circuit)
+        if ccap is not None and value > ccap + _EPS:
+            violations.append(
+                f"slot {slot}: circuit {circuit} load {value:.3f} kW "
+                f"over its {ccap:.3f} kW cap")
+
+    slot_hours = problem.tariff.slot_hours
+    energy = {t.name: len(safe[t.name]) * t.power_kw * slot_hours
+              for t in problem.tasks}
+    for task in problem.tasks:
+        if not task.opt_out or _baseline_slots(task):
+            declared = task.duration_slots * task.power_kw * slot_hours
+            if abs(energy[task.name] - declared) > 1e-9:
+                violations.append(
+                    f"{task.name}: energy {energy[task.name]} kWh is not "
+                    f"the declared {declared} kWh")
+
+    incremental = _incremental_cost(problem, safe)
+    baseline = capture_baseline(problem)
+    savings = (baseline.incremental_cost_usd - incremental
+               if baseline.legal else None)
+    inconvenience = sum(
+        t.inconvenience_cost_usd for t in problem.tasks if not t.opt_out
+        and t.baseline_start_slot is not None
+        and safe[t.name] != _baseline_slots(t))
+    movable_incremental = _incremental_cost(problem, {
+        **{t.name: () for t in problem.tasks if t.opt_out},
+        **{t.name: safe[t.name] for t in problem.tasks if not t.opt_out}})
+    checks = [
+        ("incremental cost", result.incremental_cost_usd, incremental),
+        ("base cost", result.base_cost_usd,
+         problem.tariff.cost_usd(problem.base_load_kw)),
+        ("total cost", result.total_cost_usd,
+         problem.tariff.cost_usd(problem.base_load_kw) + incremental),
+        ("declared inconvenience", result.declared_inconvenience_usd,
+         inconvenience),
+        ("objective", result.objective_usd,
+         movable_incremental + inconvenience),
+        ("power uncertainty fraction", result.power_uncertainty_fraction,
+         max((t.power_uncertainty_kw / t.power_kw
+              for t in problem.tasks if not t.opt_out), default=0.0)),
+    ]
+    if baseline.legal:
+        checks.append(("baseline cost", result.baseline_cost_usd,
+                       baseline.incremental_cost_usd))
+        checks.append(("calculated savings",
+                       result.calculated_savings_usd, savings))
+    elif result.calculated_savings_usd is not None:
+        violations.append(
+            "calculated savings quoted against an illegal baseline")
+    for label, claimed, recomputed in checks:
+        if claimed is None or abs(claimed - recomputed) > 1e-6:
+            violations.append(
+                f"{label} {claimed} does not match recomputed {recomputed}")
+    if result.base_load_kw != problem.base_load_kw:
+        violations.append("base meter load was not preserved")
+    if (result.tariff_policy_id, result.tariff_fingerprint) != (
+            problem.tariff.policy_id, problem.tariff.fingerprint):
+        violations.append(
+            "tariff identity does not match the problem tariff policy")
+    if result.optimality != "proven_optimal":
+        violations.append("result is not labelled proven optimal")
+    if result.savings_status != "calculated_not_measured":
+        violations.append("savings are not labelled calculated_not_measured")
+    return ScheduleCertificate(
+        valid=not violations,
+        violations=tuple(violations),
+        recomputed_incremental_cost_usd=incremental,
+        recomputed_calculated_savings_usd=savings,
+        energy_kwh_by_task=energy,
+        peak_load_kw=max(nominal_load),
+        peak_load_upper_kw=max(upper_load),
+        min_combined_headroom_kw=(
+            min(cap - value for value in cap_load)
+            if cap is not None else None),
+        tariff_policy_id=problem.tariff.policy_id,
+        tariff_fingerprint=problem.tariff.fingerprint,
+    )
+
+
+def price_sensitivity_scenarios(problem: SchedulingProblem,
+                                result: ScheduleResult,
+                                price_scales) -> tuple:
+    """Reprice the same placements under scaled tariff policies.
+
+    Each scale is its own tariff policy with its own identity, so a
+    scenario can never be silently mixed with the base calculation.
+    A scenario recommends the action only where its calculated saving
+    exceeds the declared inconvenience cost. An illegal baseline
+    yields no saving and no recommendation at any scale.
+    """
+    if (result.tariff_policy_id, result.tariff_fingerprint) != (
+            problem.tariff.policy_id, problem.tariff.fingerprint):
+        raise TariffPolicyMismatchError(
+            "result was priced under a different tariff policy")
+    scales = tuple(float(scale) for scale in price_scales)
+    if not scales or not all(math.isfinite(s) and s > 0 for s in scales):
+        raise ValueError("price_scales must be positive finite scales")
+    baseline = capture_baseline(problem)
+    scenarios = []
+    for scale in scales:
+        policy = TariffPolicy(
+            policy_id=f"{problem.tariff.policy_id}@price-scale-{scale:g}",
+            prices_per_kwh=tuple(p * scale
+                                 for p in problem.tariff.prices_per_kwh),
+            slot_hours=problem.tariff.slot_hours)
+        scaled = SchedulingProblem(
+            tasks=problem.tasks, tariff=policy,
+            base_load_kw=problem.base_load_kw, limits=problem.limits,
+            weekday=problem.weekday, slot_weekdays=problem.slot_weekdays,
+            robust_to_power_uncertainty=problem.robust_to_power_uncertainty)
+        if baseline.legal:
+            savings = (
+                _incremental_cost(scaled, baseline.placements)
+                - _incremental_cost(scaled, result.placements))
+            benefit = savings - result.declared_inconvenience_usd
+        else:
+            savings = None
+            benefit = None
+        scenarios.append(PriceScenario(
+            price_scale=scale,
+            tariff_policy_id=policy.policy_id,
+            tariff_fingerprint=policy.fingerprint,
+            calculated_savings_usd=savings,
+            benefit_over_declared_cost_usd=benefit,
+            recommended=bool(benefit is not None and benefit > 0),
+        ))
+    return tuple(scenarios)
+
+
+def evaluate_end_to_end(problem: SchedulingProblem,
+                        price_scales=(0.8, 1.0, 1.2),
+                        max_variables: int = 20000,
+                        time_limit_s: float = 30.0) -> EndToEndEvaluation:
+    """Run the whole engine on one declared problem.
+
+    Baseline capture, the proven-optimal schedule, the bound-only
+    aggregate estimate, the independent certificate and the price
+    sensitivity scenarios are returned as separate objects. The bound
+    gap is how far the legal schedule sits above the bound that
+    ignores contiguity conflicts and caps; it is never a saving.
+    Infeasible declarations refuse, exactly as solve_schedule does.
+    """
+    started = time.perf_counter()
+    baseline = capture_baseline(problem)
+    result = solve_schedule(problem, max_variables=max_variables,
+                            time_limit_s=time_limit_s)
+    bound = aggregate_shift_bound(problem)
+    certificate = verify_schedule(problem, result)
+    scenarios = price_sensitivity_scenarios(problem, result, price_scales)
+    return EndToEndEvaluation(
+        baseline=baseline,
+        result=result,
+        bound=bound,
+        certificate=certificate,
+        scenarios=scenarios,
+        bound_gap_usd=(result.incremental_cost_usd
+                       - bound.incremental_cost_lower_bound_usd),
+        recommended_across_scenarios=all(s.recommended for s in scenarios),
+        runtime_s=time.perf_counter() - started,
+    )
+
+
+def schedule_payload(problem: SchedulingProblem,
+                     evaluation: EndToEndEvaluation) -> dict:
+    """Data-only payload for display surfaces; no UI decisions here.
+
+    The proven schedule and the bound-only estimate stay in separate
+    sections, every figure carries its tariff identity, and savings
+    are labelled calculated_not_measured throughout.
+    """
+    result, bound = evaluation.result, evaluation.bound
+    return {
+        "tasks": [{
+            "name": t.name,
+            "power_kw": t.power_kw,
+            "power_source": t.power_source,
+            "duration_slots": t.duration_slots,
+            "release_slot": t.release_slot,
+            "deadline_slot": t.deadline_slot,
+            "interruptible": t.interruptible,
+            "eligible_weekdays": (sorted(t.eligible_weekdays)
+                                  if t.eligible_weekdays is not None
+                                  else None),
+            "circuit": t.circuit,
+            "opt_out": t.opt_out,
+            "baseline_start_slot": t.baseline_start_slot,
+            "inconvenience_cost_usd": t.inconvenience_cost_usd,
+            "power_uncertainty_kw": t.power_uncertainty_kw,
+        } for t in problem.tasks],
+        "baseline": {
+            "placements": {k: list(v) for k, v in
+                           evaluation.baseline.placements.items()},
+            "legal": evaluation.baseline.legal,
+            "violations": list(evaluation.baseline.violations),
+            "incremental_cost_usd":
+                evaluation.baseline.incremental_cost_usd,
+        },
+        "schedule": {
+            "placements": {k: list(v) for k, v in result.placements.items()},
+            "start_slots": dict(result.start_slots),
+            "objective_usd": result.objective_usd,
+            "incremental_cost_usd": result.incremental_cost_usd,
+            "base_cost_usd": result.base_cost_usd,
+            "total_cost_usd": result.total_cost_usd,
+            "baseline_cost_usd": result.baseline_cost_usd,
+            "calculated_savings_usd": result.calculated_savings_usd,
+            "declared_inconvenience_usd": result.declared_inconvenience_usd,
+            "opted_out_tasks": list(result.opted_out_tasks),
+            "optimality": result.optimality,
+            "savings_status": result.savings_status,
+            "solve_time_s": result.solve_time_s,
+            "tariff_policy_id": result.tariff_policy_id,
+            "tariff_fingerprint": result.tariff_fingerprint,
+        },
+        "bound_only": {
+            "incremental_cost_lower_bound_usd":
+                bound.incremental_cost_lower_bound_usd,
+            "calculated_savings_upper_bound_usd":
+                bound.calculated_savings_upper_bound_usd,
+            "optimality": bound.optimality,
+            "savings_status": bound.savings_status,
+            "tariff_policy_id": bound.tariff_policy_id,
+            "tariff_fingerprint": bound.tariff_fingerprint,
+        },
+        "bound_gap_usd": evaluation.bound_gap_usd,
+        "certificate": {
+            "valid": evaluation.certificate.valid,
+            "violations": list(evaluation.certificate.violations),
+            "energy_kwh_by_task":
+                dict(evaluation.certificate.energy_kwh_by_task),
+            "peak_load_kw": evaluation.certificate.peak_load_kw,
+            "peak_load_upper_kw":
+                evaluation.certificate.peak_load_upper_kw,
+            "min_combined_headroom_kw":
+                evaluation.certificate.min_combined_headroom_kw,
+        },
+        "scenarios": [{
+            "price_scale": s.price_scale,
+            "tariff_policy_id": s.tariff_policy_id,
+            "tariff_fingerprint": s.tariff_fingerprint,
+            "calculated_savings_usd": s.calculated_savings_usd,
+            "benefit_over_declared_cost_usd":
+                s.benefit_over_declared_cost_usd,
+            "recommended": s.recommended,
+            "savings_status": s.savings_status,
+        } for s in evaluation.scenarios],
+        "recommended_across_scenarios":
+            evaluation.recommended_across_scenarios,
+        "runtime_s": evaluation.runtime_s,
+        "savings_status": "calculated_not_measured",
+    }
