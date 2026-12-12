@@ -42,6 +42,11 @@ def main(argv=None) -> int:
                            help='Supply rate for a built-in tariff')
     household.add_argument('--out', default=None,
                            help='Write the report JSON here (default: stdout)')
+    household.add_argument('--provenance', default='observed',
+                           choices=['observed', 'scenario', 'demo'],
+                           help='Provenance of the input files: observed '
+                                'for your own meter and bill files '
+                                '(default), demo for synthetic files')
     analysis.add_argument('--root', default='.', help='Repository root containing demo input files')
     analysis.add_argument('--out', default='demo/analysis.json')
     args = parser.parse_args(argv)
@@ -77,7 +82,17 @@ def main(argv=None) -> int:
                                                 input_format=args.format),
             bills=(load_household_bills(args.bills) if args.bills else None),
             tariff=tariff)
-        text_out = report_bytes(build_household_report([dataset])).decode('utf-8') + '\n'
+        from .provenance import Provenance, attach_provenance
+        report = attach_provenance(
+            build_household_report([dataset]),
+            Provenance(
+                kind=args.provenance,
+                status='historical' if args.provenance == 'demo'
+                else 'current',
+                source='wattwise.cli.household',
+                note='Operator-declared provenance of the local '
+                     'input files.'))
+        text_out = report_bytes(report).decode('utf-8') + '\n'
         if args.out:
             Path(args.out).write_text(text_out, encoding='utf-8')
             print(f'Wrote {args.out}')

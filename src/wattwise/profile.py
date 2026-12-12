@@ -22,6 +22,7 @@ import datetime as dt
 import numpy as np
 import pandas as pd
 
+from .provenance import provenance_block
 from .rates import Rate180, is_summer
 
 # Target: $109.01 bill -> energy part after $0.54*30 fixed charge.
@@ -52,7 +53,10 @@ def make_demo_weather(seed: int = 7, days: int = 90,
     systems += 3.0 * np.sin(2 * np.pi * t / (24 * 3.1) + 4.0)
     noise = rng.normal(0, 1.2, n)
     temp = seasonal + diurnal + systems + noise
-    return pd.Series(temp, index=hours, name="temp_f")
+    series = pd.Series(temp, index=hours, name="temp_f")
+    series.attrs["provenance"] = provenance_block(
+        "demo", "historical", "wattwise.profile.make_demo_weather")
+    return series
 
 
 def _appliance_shapes(hours: pd.DatetimeIndex, temp_f: pd.Series,
@@ -166,4 +170,10 @@ def make_demo_profile(seed: int = 7, days: int = 90,
     end_use = end_use * scale
     total = total * scale
     total.name = "kwh"
+    block = provenance_block(
+        "demo", "historical", "wattwise.profile.make_demo_profile",
+        note="Seeded synthetic demo profile; never a household "
+             "claim source.")
+    total.attrs["provenance"] = block
+    end_use.attrs["provenance"] = block
     return total, end_use, temp

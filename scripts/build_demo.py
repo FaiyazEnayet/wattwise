@@ -25,7 +25,35 @@ from wattwise.measured import (ANCHOR_KWH, ANCHOR_BILL_USD,
                                ANCHOR_PEAK_COST_USD, ANCHOR_PEAK_KWH,
                                ANCHOR_OFFPEAK_KWH, ANCHOR_ENERGY_CHARGES_USD,
                                ANCHOR_TAXES_FEES_USD, interval_reconciliation)
+from wattwise.provenance import Provenance, attach_provenance
 from wattwise.rates import Rate194History
+
+
+def label_demo_metrics(metrics: dict) -> dict:
+    """Quarantine label for the synthetic demo metrics.
+
+    Demo output is historical by construction and can never be
+    marked current or used as a household claim source. Labeling
+    alters no number.
+    """
+    return attach_provenance(metrics, Provenance(
+        kind="demo", status="historical",
+        source="scripts.build_demo.main",
+        note="Seeded synthetic demo data (seed 7)."))
+
+
+def label_real_metrics(metrics: dict) -> dict:
+    """Quarantine label for the measured-anchor metrics.
+
+    Period totals and the appliance mix are measured, but the
+    appliance split and optimizer figures are modeled, so the
+    weakest label applies to the whole output.
+    """
+    return attach_provenance(metrics, Provenance(
+        kind="scenario", status="historical",
+        source="scripts.build_demo.build_measured",
+        note="Measured anchors with a modeled appliance split; "
+             "modeled fields are not observations."))
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEMO = os.path.join(HERE, "..", "demo")
@@ -140,10 +168,11 @@ def main():
     m["generated_at"] = dt.datetime.now().isoformat()
     m["demo_note"] = ("SYNTHETIC demo data (seed 7). Real analysis uses "
                       "Green Button XML import.")
+    m = label_demo_metrics(m)
     with open(os.path.join(DEMO, "metrics.json"), "w") as f:
         json.dump(m, f, indent=2)
     print(json.dumps({k: v for k, v in m.items()
-                      if k not in ("waterfall", "appliance_breakdown")},
+                      if k not in ("waterfall", "appliance_breakdown", "provenance")},
                      indent=2))
 
     build_measured()
@@ -253,6 +282,7 @@ def build_measured():
         "average shape). Only the appliance split within each hour is "
         "modeled, so optimizer savings are model outputs on a "
         "measured profile.")
+    rm = label_real_metrics(rm)
     with open(os.path.join(DEMO, "real_metrics.json"), "w") as f:
         json.dump(rm, f, indent=2)
     print(json.dumps(rm, indent=2))

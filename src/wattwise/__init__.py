@@ -41,6 +41,13 @@ from .household import (FlatTariff, TimeOfUseTariff, HouseholdDataset,
                         SchemaError, build_household_report,
                         load_household_bills, load_household_intervals,
                         rate194_tariff, summarize_household, tariff_from_spec)
+from .provenance import (Provenance, ProvenanceError, attach_provenance,
+                         audit_corpus, canonical_import_violations,
+                         classify_entrypoint, classify_path, mark_current,
+                         numeric_fingerprint, provenance_block,
+                         require_current, require_household_claim_source,
+                         validate_provenance)
+from . import legacy
 
 __all__ = [
     "Rate180", "Rate194", "is_peak_hour", "is_summer",
@@ -72,6 +79,11 @@ __all__ = [
     "build_household_report", "load_household_bills",
     "load_household_intervals", "rate194_tariff", "summarize_household",
     "tariff_from_spec",
+    "Provenance", "ProvenanceError", "attach_provenance", "audit_corpus",
+    "canonical_import_violations", "classify_entrypoint", "classify_path",
+    "mark_current", "numeric_fingerprint", "provenance_block",
+    "require_current", "require_household_claim_source",
+    "validate_provenance", "legacy",
 ]
 
 __version__ = "1.3.0"
