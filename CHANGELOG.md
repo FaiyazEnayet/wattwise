@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Feasibility-certified scheduling contract (P3 part 1): new `wattwise.scheduler` formalizes the task declaration behind a legal schedule (measured or user-declared power, duration, release time, deadline, interruptibility defaulting to false, eligible days, circuit assignment, opt-out safety flag, and optional declared inconvenience cost and power uncertainty) with household limits for max simultaneous load and per-circuit caps where known. An exact time-indexed mixed-integer solver prices the incremental tariff cost on top of the preserved base meter load and refuses with a typed error when no legal schedule exists, including zero-flexibility, ineligible-day, over-cap and too-short-window cases. Baseline capture reports the as-declared placement with any violations named, and no savings figure is quoted against an illegal baseline. Proven-optimal schedules and bound-only aggregate estimates are separate types, an action is recommended only where the calculated saving clears the declared inconvenience cost under a price sensitivity test, and every saving is labelled calculated, not realized, until measured. New `wattwise.tariff_engine` gives each result a tariff policy identity (declared id plus price fingerprint) and refuses comparisons across policies, so a tariff change cannot silently mix pricing; its Rate 194 adapter prices exactly like `wattwise.rates.Rate194`. The solver objective is cross-checked against an independent brute-force oracle on fixtures and 60 seeded small instances, with contiguity, window, energy conservation and combined-limit properties asserted. This is part 1, the contract and verification floor; part 2 builds the remaining functionality on it. Tests: `tests/test_scheduler_properties.py`, `tests/test_solver_optimality.py`, `tests/test_tariff_parity.py`.
+
 ## v1.3.0 - 2026-12-11
 
 ### Data
