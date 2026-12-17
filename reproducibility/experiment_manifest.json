@@ -1,0 +1,301 @@
+{
+  "fixture": {
+    "days": 420,
+    "description": "Deterministic synthetic fixture generated in code; not measured household usage.",
+    "provenance": "synthetic_fixture",
+    "seed": 20261217,
+    "sha256": "30f704fc96f0e6c25cff79be3cad92e094bfb73934844e3c3bd9fc3aa6c01dc7"
+  },
+  "historical_baseline": {
+    "promoted_in_part_1": false,
+    "protocol": "first 56 origins select, final 28-day holdout reports; weekly persistence about 1.749 versus ridge autoregression about 1.753 kWh/day MAE",
+    "reuse": "historical baseline only; not reused for tuning"
+  },
+  "preregistration": {
+    "baseline_candidate": "seasonal_naive",
+    "baseline_selection": "frozen before evaluation: seasonal naive leads the historical final holdout on daily MAE, so it is the reference baseline",
+    "bootstrap": {
+      "block_length_origins": 4,
+      "resamples": 2000,
+      "seed": 20261217
+    },
+    "calibration_max_origins": 12,
+    "candidates": {
+      "convex_ensemble_equal": {
+        "family": "convex_ensemble",
+        "features": [
+          "ensemble_of:seasonal_naive,weekday_median,ridge_recursive"
+        ],
+        "hyperparameters": {
+          "weights": {
+            "ridge_recursive": 0.3333333333333333,
+            "seasonal_naive": 0.3333333333333333,
+            "weekday_median": 0.3333333333333333
+          }
+        },
+        "interval_method": "calibration_error_quantiles",
+        "promoted": false,
+        "variant": "recursive"
+      },
+      "elastic_net_direct": {
+        "family": "elastic_net_autoregression",
+        "features": [
+          "lag_1",
+          "lag_2",
+          "lag_7",
+          "lag_14",
+          "lag_28",
+          "rolling_mean_7",
+          "rolling_mean_28",
+          "weekday_0",
+          "weekday_1",
+          "weekday_2",
+          "weekday_3",
+          "weekday_4",
+          "weekday_5"
+        ],
+        "hyperparameters": {
+          "alpha": 0.05,
+          "l1_ratio": 0.5
+        },
+        "interval_method": "calibration_error_quantiles",
+        "promoted": false,
+        "variant": "direct"
+      },
+      "elastic_net_recursive": {
+        "family": "elastic_net_autoregression",
+        "features": [
+          "lag_1",
+          "lag_2",
+          "lag_7",
+          "lag_14",
+          "lag_28",
+          "rolling_mean_7",
+          "rolling_mean_28",
+          "weekday_0",
+          "weekday_1",
+          "weekday_2",
+          "weekday_3",
+          "weekday_4",
+          "weekday_5"
+        ],
+        "hyperparameters": {
+          "alpha": 0.05,
+          "l1_ratio": 0.5
+        },
+        "interval_method": "calibration_error_quantiles",
+        "promoted": false,
+        "variant": "recursive"
+      },
+      "quantile_weekday": {
+        "family": "quantile_baseline",
+        "features": [
+          "weekday_quantiles_56"
+        ],
+        "hyperparameters": {
+          "quantiles": [
+            0.1,
+            0.5,
+            0.9
+          ],
+          "window_days": 56
+        },
+        "interval_method": "native_weekday_quantiles",
+        "promoted": false,
+        "variant": "direct"
+      },
+      "ridge_direct": {
+        "family": "ridge_autoregression",
+        "features": [
+          "lag_1",
+          "lag_2",
+          "lag_7",
+          "lag_14",
+          "lag_28",
+          "rolling_mean_7",
+          "rolling_mean_28",
+          "weekday_0",
+          "weekday_1",
+          "weekday_2",
+          "weekday_3",
+          "weekday_4",
+          "weekday_5"
+        ],
+        "hyperparameters": {
+          "alpha": 1.0
+        },
+        "interval_method": "calibration_error_quantiles",
+        "promoted": false,
+        "variant": "direct"
+      },
+      "ridge_recursive": {
+        "family": "ridge_autoregression",
+        "features": [
+          "lag_1",
+          "lag_2",
+          "lag_7",
+          "lag_14",
+          "lag_28",
+          "rolling_mean_7",
+          "rolling_mean_28",
+          "weekday_0",
+          "weekday_1",
+          "weekday_2",
+          "weekday_3",
+          "weekday_4",
+          "weekday_5"
+        ],
+        "hyperparameters": {
+          "alpha": 1.0
+        },
+        "interval_method": "calibration_error_quantiles",
+        "promoted": false,
+        "variant": "recursive"
+      },
+      "seasonal_naive": {
+        "family": "seasonal_naive",
+        "features": [
+          "lag_7"
+        ],
+        "hyperparameters": {},
+        "interval_method": "calibration_error_quantiles",
+        "promoted": false,
+        "variant": "recursive"
+      },
+      "weekday_median": {
+        "family": "moving_weekday_median",
+        "features": [
+          "weekday_median_56"
+        ],
+        "hyperparameters": {
+          "window_days": 56
+        },
+        "interval_method": "calibration_error_quantiles",
+        "promoted": false,
+        "variant": "direct"
+      }
+    },
+    "data_provenance_part_1": "labelled synthetic fixture only; the historical final holdout is not reused for tuning",
+    "declared_prices_usd_per_kwh": {
+      "flat": 0.2,
+      "offpeak": 0.15,
+      "peak": 0.3
+    },
+    "estimands": [
+      "next_day_kwh",
+      "total_7d_kwh",
+      "total_14d_kwh",
+      "total_28d_kwh",
+      "peak_window_exposure",
+      "bill_subtotal_error_usd",
+      "decision_regret_usd"
+    ],
+    "eval_days": 84,
+    "feature_specs": [
+      {
+        "known_in_advance": false,
+        "lag_days": 1,
+        "name": "lag_1",
+        "window_days": 1
+      },
+      {
+        "known_in_advance": false,
+        "lag_days": 2,
+        "name": "lag_2",
+        "window_days": 1
+      },
+      {
+        "known_in_advance": false,
+        "lag_days": 7,
+        "name": "lag_7",
+        "window_days": 1
+      },
+      {
+        "known_in_advance": false,
+        "lag_days": 14,
+        "name": "lag_14",
+        "window_days": 1
+      },
+      {
+        "known_in_advance": false,
+        "lag_days": 28,
+        "name": "lag_28",
+        "window_days": 1
+      },
+      {
+        "known_in_advance": false,
+        "lag_days": 1,
+        "name": "rolling_mean_7",
+        "window_days": 7
+      },
+      {
+        "known_in_advance": false,
+        "lag_days": 1,
+        "name": "rolling_mean_28",
+        "window_days": 28
+      },
+      {
+        "known_in_advance": true,
+        "lag_days": 0,
+        "name": "weekday_0",
+        "window_days": 1
+      },
+      {
+        "known_in_advance": true,
+        "lag_days": 0,
+        "name": "weekday_1",
+        "window_days": 1
+      },
+      {
+        "known_in_advance": true,
+        "lag_days": 0,
+        "name": "weekday_2",
+        "window_days": 1
+      },
+      {
+        "known_in_advance": true,
+        "lag_days": 0,
+        "name": "weekday_3",
+        "window_days": 1
+      },
+      {
+        "known_in_advance": true,
+        "lag_days": 0,
+        "name": "weekday_4",
+        "window_days": 1
+      },
+      {
+        "known_in_advance": true,
+        "lag_days": 0,
+        "name": "weekday_5",
+        "window_days": 1
+      }
+    ],
+    "gradient_boosting": "deferred: no gradient-boosting dependency exists in the repository and the part 1 fixture does not justify adding one; part 2 may revisit with a declared compute budget",
+    "guardrails": [
+      "coverage_80",
+      "bill_subtotal_error_usd",
+      "decision_regret_usd"
+    ],
+    "horizons_days": [
+      1,
+      7,
+      14,
+      28
+    ],
+    "learning_window_days": 240,
+    "min_history_days": 56,
+    "origin_step_days": 7,
+    "part": "1 of 2",
+    "promotion": {
+      "part_1": "none",
+      "part_2_rule": "a candidate is promoted only if it improves the primary metric by at least 5 percent relative to the frozen baseline on fresh rolling outer windows, without coverage_80 falling more than 5 percentage points below the baseline or bill error and regret rising"
+    },
+    "schema": "wattwise-forecast-benchmark/1",
+    "search_budget": 0,
+    "seed": 20261217,
+    "selection_metric": "mae_7d_total_kwh"
+  },
+  "preregistration_digest": "196610994259d3bdbdc9c24e8719d88524a4e282d2b00283ca53697146f37ad1",
+  "schema": "wattwise-experiment-manifest/1"
+}
