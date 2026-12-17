@@ -1,4 +1,4 @@
-"""Origin and embargo primitives for the forecast benchmark (P2 part 1).
+"""Origin, embargo and outer-window primitives for the forecast benchmark.
 
 Canonical implementations live in ``wattwise.forecast_experiments`` so the
 installed package and the repository evaluation surface cannot drift apart;
@@ -21,6 +21,8 @@ from wattwise.forecast_experiments import (  # noqa: E402,F401
     daily_feature_specs,
     direct_training_origins,
     issue_time_dataset,
+    outer_window_origins,
     quarter_hour_issue_time_dataset,
     rolling_origins,
+    run_rolling_outer_windows,
 )

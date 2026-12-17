@@ -1,4 +1,4 @@
-"""Frozen candidate registry for the horizon-aware benchmark (P2 part 1).
+"""Frozen candidate registry for the horizon-aware benchmark (P2).
 
 The registry itself lives in ``wattwise.forecast_experiments`` beside the
 harness that runs it, so the preregistration, the manifest and the code
@@ -16,8 +16,11 @@ from wattwise.forecast_experiments import (  # noqa: E402,F401
     CANDIDATES,
     ENSEMBLE_MEMBERS,
     ENSEMBLE_WEIGHTS,
+    evaluate_promotion,
     experiment_manifest,
+    fresh_data_requirement,
     predict_candidate,
     preregistration,
     preregistration_digest,
+    run_rolling_outer_windows,
 )
