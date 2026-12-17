@@ -100,6 +100,7 @@ Every published number in the Evidence table traces to a registered run in `expe
 
 | Run ID | Result | Artifact | Reproduce |
 |---|---|---|---|
+| `calibration-drift-e6` | Calibration drift benchmark (E6) | `demo/calibration_drift.json` | `python scripts/run_calibration_drift.py` |
 | `calibration-p8` | Prequential calibration and uncertainty hardening (P8) | `demo/calibration.json` | `python scripts/run_calibration.py` |
 | `forecast-tournament-e1` | Forecast model tournament (E1) | `demo/forecast_tournament.json` | `python scripts/run_forecast_tournament.py` |
 | `frozen-report-v1-2-0` | Frozen report (November 2026 inputs) | `demo/analysis.json` | `python scripts/make_dashboard.py` |
