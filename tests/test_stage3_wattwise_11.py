@@ -66,10 +66,10 @@ def _mini_registry(tmp_path):
 
 def test_stage3_wattwise_11_registry_loads_and_validates():
     entries = load_registry(ROOT)
-    assert len(entries) == 4
+    assert len(entries) == 5
     assert {e["run_id"] for e in entries} == {
         "frozen-report-v1-2-0", "forecast-tournament-e1", "neural-benchmark-fixed",
-        "weather-falsification-e4"}
+        "weather-falsification-e4", "horizon-origins-ww11"}
     assert validate_registry(ROOT) == []
 
 
@@ -185,6 +185,7 @@ def test_stage3_wattwise_11_rebuilt_report_still_validates(tmp_path):
                 root / "experiments" / "registry.jsonl")
     for name in ["analysis.json", "forecast_tournament.json",
                  "neural_forecast.json", "weather_falsification.json",
+                 "horizon_origins.json",
                  "pseg_interval_15min.csv",
                  "pseg_rates_detailed.csv", "pseg_bills.csv",
                  "pseg_appliance_estimates.csv", "household_weather.csv"]:
