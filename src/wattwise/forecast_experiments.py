@@ -1,4 +1,4 @@
-"""Horizon-aware forecasting benchmark foundation (P2 part 1 of 2).
+"""Horizon-aware forecasting benchmark (P2, parts 1 and 2).
 
 The frozen forecast protocol in ``decision_analysis`` selects among weekly
 persistence, weekday median and ridge autoregression on daily MAE. Daily MAE
@@ -11,9 +11,15 @@ metrics.
 Part 1 is the foundation half. The candidate set, hyperparameters, learning
 window, baseline and selection metric are preregistered here and in
 ``reproducibility/experiment_manifest.json`` before any evaluation, the search
-budget is zero, and nothing is promoted. Part 2 owns rolling outer windows on
-future data and any promotion decision. The existing frozen result stays the
-historical baseline and its final holdout is not reused for tuning.
+budget is zero, and nothing is promoted in part 1. Part 2 runs rolling outer
+windows end to end and makes the promotion call under the preregistered rule:
+at least 5 percent improvement in 7-day total MAE against the frozen baseline
+on fresh data, without coverage, bill-error or regret guardrails degrading.
+Synthetic or historical data can validate the harness but can never promote,
+so without a fresh post-preregistration series the verdict is recorded as
+not_measured with the exact export that would unblock a measured call. The
+existing frozen result stays the historical baseline and its final holdout is
+not reused for tuning or promotion.
 
 Temporal integrity is enforced, not assumed. Every feature declares the
 latest source day it may read; an observed feature with no lag is refused at
@@ -55,6 +61,14 @@ DECLARED_FLAT_PRICE = 0.20
 RIDGE_ALPHA = 1.0
 ELASTIC_NET_ALPHA = 0.05
 ELASTIC_NET_L1_RATIO = 0.5
+# Part 2 outer-window design and the preregistered promotion rule, executed
+# exactly as recorded in part 1: three sequential outer windows partition the
+# weekly origins of the 84-day evaluation span, and promotion needs a 5
+# percent primary-metric win on fresh data with guardrails intact.
+OUTER_WINDOW_COUNT = 3
+PROMOTION_PRIMARY_HORIZON_DAYS = 7
+PROMOTION_MIN_RELATIVE_IMPROVEMENT = 0.05
+PROMOTION_MAX_COVERAGE_DROP = 0.05
 
 FEATURE_ORDER = (
     "lag_1", "lag_2", "lag_7", "lag_14", "lag_28",
@@ -806,6 +820,7 @@ def experiment_manifest():
             "promoted_in_part_1": False,
             "reuse": "historical baseline only; not reused for tuning",
         },
+        "part_2": part_2_record(),
     }
 
 
@@ -815,8 +830,296 @@ def _environment():
             "platform": platform.platform()}
 
 
+def _aggregate_rows(origin_records, latency_ms, peak_memory, environment):
+    """Benchmark log rows from per-origin records, pooled over the records."""
+    rows = []
+    for name in CANDIDATES:
+        for horizon in HORIZONS:
+            horizon_records = [r for r in origin_records
+                               if r["model"] == name
+                               and r["horizon_days"] == horizon]
+            actual = [r["actual"] for r in horizon_records]
+            predicted = [r["predicted"] for r in horizon_records]
+            covered = [r for r in horizon_records if r["low"] is not None]
+
+            def mean_or_none(key):
+                values = [r[key] for r in horizon_records
+                          if r[key] is not None]
+                return float(np.mean(values)) if values else None
+
+            rows.append({
+                "model": name,
+                "variant": CANDIDATES[name]["variant"],
+                "features": list(CANDIDATES[name]["features"]),
+                "seed": SEED,
+                "environment": environment,
+                "horizon_days": horizon,
+                "origins": len(horizon_records),
+                "interval_method": CANDIDATES[name]["interval_method"],
+                "coverage_80": (float(np.mean(
+                    [r["low"] <= r["actual"] <= r["high"]
+                     for r in covered])) if covered else None),
+                "mae_kwh": mae(actual, predicted),
+                "rmse_kwh": rmse(actual, predicted),
+                "bias_kwh": bias(actual, predicted),
+                "quantile_loss_kwh": (float(np.mean([
+                    (pinball_loss(r["actual"], r["low"], 0.1)
+                     + pinball_loss(r["actual"], r["high"], 0.9)) / 2.0
+                    for r in covered])) if covered else None),
+                "interval_width_kwh": (float(np.mean(
+                    [r["high"] - r["low"] for r in covered]))
+                    if covered else None),
+                "bill_error_usd": mean_or_none("bill_error_usd"),
+                "decision_regret_usd": mean_or_none("decision_regret_usd"),
+                "peak_exposure_error": mean_or_none("peak_exposure_error"),
+                "latency_ms_per_origin": float(latency_ms[name]),
+                "peak_memory_bytes": int(peak_memory[name]),
+            })
+    return rows
+
+
+def _comparisons(origin_records):
+    """Paired block-bootstrap MAE differences against the frozen baseline."""
+    comparisons = []
+    for name in CANDIDATES:
+        if name == BASELINE_CANDIDATE:
+            continue
+        for horizon in HORIZONS:
+            candidate_errors = np.array([
+                abs(r["actual"] - r["predicted"]) for r in origin_records
+                if r["model"] == name and r["horizon_days"] == horizon])
+            baseline_errors = np.array([
+                abs(r["actual"] - r["predicted"]) for r in origin_records
+                if r["model"] == BASELINE_CANDIDATE
+                and r["horizon_days"] == horizon])
+            differences = candidate_errors - baseline_errors
+            low, high, mean_difference = paired_block_bootstrap(differences)
+            comparisons.append({
+                "model": name, "baseline": BASELINE_CANDIDATE,
+                "horizon_days": horizon, "origins": len(differences),
+                "mae_difference_kwh": mean_difference,
+                "mae_difference_ci_95": [low, high],
+                "wins": int(np.sum(differences < -1e-12)),
+                "losses": int(np.sum(differences > 1e-12)),
+                "ties": int(np.sum(np.abs(differences) <= 1e-12)),
+            })
+    return comparisons
+
+
+def outer_window_origins(origins, window_count=OUTER_WINDOW_COUNT):
+    """Partition weekly origins into sequential rolling outer windows.
+
+    Windows advance through the evaluation span in order and never share an
+    origin, so each window is scored only on origins after the previous
+    window starts, with the same per-origin embargo inside every window.
+    """
+    origins = list(origins)
+    if window_count < 1 or len(origins) < window_count:
+        raise ValueError("outer windows need at least one origin each")
+    base, extra = divmod(len(origins), window_count)
+    windows, start = [], 0
+    for index in range(window_count):
+        size = base + (1 if index < extra else 0)
+        windows.append(origins[start:start + size])
+        start += size
+    return windows
+
+
+def fresh_data_requirement():
+    """Exact export that unblocks a measured promotion call."""
+    return {
+        "series": "quarter-hour interval export with timestamp and kWh "
+                  "per slot, complete days only, peak-window kWh "
+                  "derivable for the bill and regret guardrails",
+        "fresh_span_days": EVAL_DAYS,
+        "fresh_span": "84 consecutive complete days collected after the "
+                      "part 1 preregistration, giving 9 weekly origins "
+                      "across 3 rolling outer windows with complete "
+                      "28-day targets",
+        "history_before_first_origin_days": MIN_HISTORY_DAYS,
+        "history_note": "history before the first fresh origin may come "
+                        "from the committed series; training and "
+                        "calibration targets still end before each origin",
+        "rule": "promote only on at least 5 percent improvement in "
+                "7-day total MAE against seasonal_naive, with "
+                "coverage_80 no more than 5 percentage points below "
+                "the baseline and bill error and decision regret not "
+                "rising",
+    }
+
+
+def evaluate_promotion(rows, provenance, fresh_data):
+    """Promotion call under the preregistered part 1 rule.
+
+    Only fresh data can promote. Synthetic fixtures and the historical
+    holdout validate the harness and are recorded as not_measured, as is a
+    fresh run whose guardrails were not measured. On fresh data with
+    complete guardrails the verdict is promoted or no_promotion, decided
+    candidate by candidate against the frozen baseline at the 7-day
+    horizon; the largest qualifying improvement wins.
+    """
+    primary = {r["model"]: r for r in rows
+               if r["horizon_days"] == PROMOTION_PRIMARY_HORIZON_DAYS}
+    baseline = primary[BASELINE_CANDIDATE]
+    candidates = {}
+    for name, row in primary.items():
+        if name == BASELINE_CANDIDATE:
+            continue
+        improvement = ((baseline["mae_kwh"] - row["mae_kwh"])
+                       / baseline["mae_kwh"])
+        failures = []
+        if row["coverage_80"] is None or baseline["coverage_80"] is None:
+            failures.append("coverage_80_unmeasured")
+        elif row["coverage_80"] < (baseline["coverage_80"]
+                                   - PROMOTION_MAX_COVERAGE_DROP):
+            failures.append("coverage_80")
+        for key in ("bill_error_usd", "decision_regret_usd"):
+            if row[key] is None or baseline[key] is None:
+                failures.append(f"{key}_unmeasured")
+            elif row[key] > baseline[key]:
+                failures.append(key)
+        candidates[name] = {
+            "mae_7d_total_kwh": row["mae_kwh"],
+            "baseline_mae_7d_total_kwh": baseline["mae_kwh"],
+            "relative_improvement": float(improvement),
+            "coverage_80": row["coverage_80"],
+            "baseline_coverage_80": baseline["coverage_80"],
+            "bill_error_usd": row["bill_error_usd"],
+            "baseline_bill_error_usd": baseline["bill_error_usd"],
+            "decision_regret_usd": row["decision_regret_usd"],
+            "baseline_decision_regret_usd":
+                baseline["decision_regret_usd"],
+            "guardrail_failures": failures,
+            "qualifies": bool(
+                improvement >= PROMOTION_MIN_RELATIVE_IMPROVEMENT
+                and not failures),
+        }
+    verdict = {
+        "primary_metric": "mae_7d_total_kwh",
+        "baseline_candidate": BASELINE_CANDIDATE,
+        "required_relative_improvement":
+            PROMOTION_MIN_RELATIVE_IMPROVEMENT,
+        "max_coverage_drop": PROMOTION_MAX_COVERAGE_DROP,
+        "provenance": provenance,
+        "fresh_data": bool(fresh_data),
+        "candidates": candidates,
+        "promoted": False,
+        "promoted_candidate": None,
+    }
+    if not fresh_data or provenance == "synthetic_fixture":
+        verdict["decision"] = "not_measured"
+        verdict["reason"] = (
+            "promotion requires fresh post-preregistration data; this "
+            "run validates the harness on labelled synthetic or "
+            "historical data only")
+        verdict["unblocking_spec"] = fresh_data_requirement()
+        return verdict
+    if any(any(f.endswith("_unmeasured")
+               for f in c["guardrail_failures"])
+           for c in candidates.values()):
+        verdict["decision"] = "not_measured"
+        verdict["reason"] = ("a guardrail was not measured, so the "
+                             "preregistered rule cannot be applied")
+        verdict["unblocking_spec"] = fresh_data_requirement()
+        return verdict
+    qualifying = [name for name, c in candidates.items() if c["qualifies"]]
+    if qualifying:
+        winner = max(qualifying,
+                     key=lambda name: candidates[name]
+                     ["relative_improvement"])
+        verdict["decision"] = "promoted"
+        verdict["promoted"] = True
+        verdict["promoted_candidate"] = winner
+        verdict["reason"] = (
+            f"{winner} improves 7-day total MAE by at least 5 percent "
+            "against the frozen baseline on fresh data with guardrails "
+            "intact")
+    else:
+        verdict["decision"] = "no_promotion"
+        verdict["reason"] = (
+            "no candidate clears the preregistered 5 percent bar with "
+            "guardrails intact on fresh data; the frozen baseline stays")
+    return verdict
+
+
+def run_rolling_outer_windows(daily, peak_daily=None,
+                              provenance="declared_series",
+                              fresh_data=False, baseline=None):
+    """Run the benchmark across rolling outer windows and call promotion.
+
+    One pass over the weekly origins of the 84-day evaluation span is
+    partitioned into three sequential outer windows; pooled rows and
+    paired comparisons cover every origin exactly once. The promotion
+    verdict follows the preregistered rule and is not_measured unless the
+    caller declares fresh post-preregistration data.
+    """
+    result = run_benchmark(daily, peak_daily, provenance=provenance,
+                           baseline=baseline)
+    windows = []
+    for index, window_origins in enumerate(
+            outer_window_origins(result["origins"])):
+        window_records = [r for r in result["origin_records"]
+                          if r["origin"] in set(window_origins)]
+        windows.append({
+            "window": index + 1,
+            "origins": window_origins,
+            "rows": _aggregate_rows(
+                window_records, result["latency_ms_per_origin"],
+                result["peak_memory_bytes"], result["environment"]),
+            "comparisons": _comparisons(window_records),
+        })
+    return {
+        "schema": "wattwise-forecast-outer-windows/1",
+        "provenance": provenance,
+        "fresh_data": bool(fresh_data),
+        "preregistration_digest": preregistration_digest(),
+        "baseline_candidate": BASELINE_CANDIDATE,
+        "origins": result["origins"],
+        "outer_windows": windows,
+        "rows": result["rows"],
+        "comparisons": result["comparisons"],
+        "promotion": evaluate_promotion(result["rows"], provenance,
+                                        fresh_data),
+    }
+
+
+def part_2_record():
+    """Part 2 design, committed-data audit and promotion verdict.
+
+    The committed interval export ends 2026-11-07 (partial day) and the
+    monthly history ends 2026-11-03, both before the part 1
+    preregistration, so no fresh series is committed and the measured
+    promotion call is not_measured. The synthetic validation rows are
+    recorded beside this record in the committed manifest.
+    """
+    return {
+        "outer_windows": OUTER_WINDOW_COUNT,
+        "design": "three sequential rolling outer windows partition the "
+                  "9 weekly origins of the 84-day evaluation span; "
+                  "pooled rows and paired block-bootstrap comparisons "
+                  "cover every origin exactly once",
+        "committed_data_audit": {
+            "interval_export_ends": "2026-11-07 (partial day)",
+            "monthly_history_ends": "2026-11-03",
+            "fresh_series_committed": False,
+            "note": "committed series predate the preregistration and "
+                    "the historical final holdout is not reused for "
+                    "tuning or promotion",
+        },
+        "promotion": {
+            "decision": "not_measured",
+            "promoted": False,
+            "promoted_candidate": None,
+            "primary_metric": "mae_7d_total_kwh",
+            "required_relative_improvement":
+                PROMOTION_MIN_RELATIVE_IMPROVEMENT,
+            "unblocking_spec": fresh_data_requirement(),
+        },
+    }
+
+
 def run_benchmark(daily, peak_daily=None, provenance="declared_series",
-                  baseline=None):
+                  baseline=None, origins=None):
     """Run every frozen candidate on identical origins and log all metrics.
 
     The baseline is frozen in the preregistration; passing a different one
@@ -828,7 +1131,9 @@ def run_benchmark(daily, peak_daily=None, provenance="declared_series",
             f"baseline is frozen as {BASELINE_CANDIDATE!r} before "
             "evaluation and cannot be reselected")
     daily = daily.astype(float)
-    origins = benchmark_origins(daily)
+    if origins is None:
+        origins = benchmark_origins(daily)
+    origins = [pd.Timestamp(origin) for origin in origins]
     cache = {}
     latency_ms = {name: [] for name in CANDIDATES}
     peak_memory = {name: 0 for name in CANDIDATES}
@@ -891,6 +1196,7 @@ def run_benchmark(daily, peak_daily=None, provenance="declared_series",
                 low, high = interval_total(name, origin, horizon,
                                            predicted_total)
                 record = {
+                    "origin": str(origin.date()),
                     "actual": actual_total, "predicted": predicted_total,
                     "low": low, "high": high,
                     "bill_error_usd": None, "decision_regret_usd": None,
@@ -917,78 +1223,23 @@ def run_benchmark(daily, peak_daily=None, provenance="declared_series",
                 records[name][horizon].append(record)
 
     environment = _environment()
-    rows = []
-    for name in CANDIDATES:
-        for horizon in HORIZONS:
-            horizon_records = records[name][horizon]
-            actual = [r["actual"] for r in horizon_records]
-            predicted = [r["predicted"] for r in horizon_records]
-            covered = [r for r in horizon_records if r["low"] is not None]
-
-            def mean_or_none(key):
-                values = [r[key] for r in horizon_records
-                          if r[key] is not None]
-                return float(np.mean(values)) if values else None
-
-            rows.append({
-                "model": name,
-                "variant": CANDIDATES[name]["variant"],
-                "features": list(CANDIDATES[name]["features"]),
-                "seed": SEED,
-                "environment": environment,
-                "horizon_days": horizon,
-                "origins": len(horizon_records),
-                "interval_method": CANDIDATES[name]["interval_method"],
-                "coverage_80": (float(np.mean(
-                    [r["low"] <= r["actual"] <= r["high"]
-                     for r in covered])) if covered else None),
-                "mae_kwh": mae(actual, predicted),
-                "rmse_kwh": rmse(actual, predicted),
-                "bias_kwh": bias(actual, predicted),
-                "quantile_loss_kwh": (float(np.mean([
-                    (pinball_loss(r["actual"], r["low"], 0.1)
-                     + pinball_loss(r["actual"], r["high"], 0.9)) / 2.0
-                    for r in covered])) if covered else None),
-                "interval_width_kwh": (float(np.mean(
-                    [r["high"] - r["low"] for r in covered]))
-                    if covered else None),
-                "bill_error_usd": mean_or_none("bill_error_usd"),
-                "decision_regret_usd": mean_or_none("decision_regret_usd"),
-                "peak_exposure_error": mean_or_none("peak_exposure_error"),
-                "latency_ms_per_origin": float(np.mean(latency_ms[name])),
-                "peak_memory_bytes": int(peak_memory[name]),
-            })
-
-    comparisons = []
-    for name in CANDIDATES:
-        if name == BASELINE_CANDIDATE:
-            continue
-        for horizon in HORIZONS:
-            candidate_errors = np.array([
-                abs(r["actual"] - r["predicted"])
-                for r in records[name][horizon]])
-            baseline_errors = np.array([
-                abs(r["actual"] - r["predicted"])
-                for r in records[BASELINE_CANDIDATE][horizon]])
-            differences = candidate_errors - baseline_errors
-            low, high, mean_difference = paired_block_bootstrap(differences)
-            comparisons.append({
-                "model": name, "baseline": BASELINE_CANDIDATE,
-                "horizon_days": horizon, "origins": len(differences),
-                "mae_difference_kwh": mean_difference,
-                "mae_difference_ci_95": [low, high],
-                "wins": int(np.sum(differences < -1e-12)),
-                "losses": int(np.sum(differences > 1e-12)),
-                "ties": int(np.sum(np.abs(differences) <= 1e-12)),
-            })
-
+    origin_records = [
+        {"model": name, "horizon_days": horizon, **record}
+        for name in CANDIDATES for horizon in HORIZONS
+        for record in records[name][horizon]]
+    latency = {name: float(np.mean(latency_ms[name])) for name in CANDIDATES}
     return {
         "schema": "wattwise-forecast-benchmark-result/1",
         "provenance": provenance,
         "preregistration_digest": preregistration_digest(),
         "baseline_candidate": BASELINE_CANDIDATE,
         "origins": [str(origin.date()) for origin in origins],
-        "rows": rows,
-        "comparisons": comparisons,
+        "rows": _aggregate_rows(origin_records, latency, peak_memory,
+                                environment),
+        "comparisons": _comparisons(origin_records),
+        "origin_records": origin_records,
+        "latency_ms_per_origin": latency,
+        "peak_memory_bytes": peak_memory,
+        "environment": environment,
         "promotion": {"promoted": None, "decision": "deferred_to_part_2"},
     }

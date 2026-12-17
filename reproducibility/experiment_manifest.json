@@ -11,6 +11,224 @@
     "protocol": "first 56 origins select, final 28-day holdout reports; weekly persistence about 1.749 versus ridge autoregression about 1.753 kWh/day MAE",
     "reuse": "historical baseline only; not reused for tuning"
   },
+  "part_2": {
+    "committed_data_audit": {
+      "fresh_series_committed": false,
+      "interval_export_ends": "2026-11-07 (partial day)",
+      "monthly_history_ends": "2026-11-03",
+      "note": "committed series predate the preregistration and the historical final holdout is not reused for tuning or promotion"
+    },
+    "design": "three sequential rolling outer windows partition the 9 weekly origins of the 84-day evaluation span; pooled rows and paired block-bootstrap comparisons cover every origin exactly once",
+    "outer_windows": 3,
+    "promotion": {
+      "decision": "not_measured",
+      "primary_metric": "mae_7d_total_kwh",
+      "promoted": false,
+      "promoted_candidate": null,
+      "required_relative_improvement": 0.05,
+      "unblocking_spec": {
+        "fresh_span": "84 consecutive complete days collected after the part 1 preregistration, giving 9 weekly origins across 3 rolling outer windows with complete 28-day targets",
+        "fresh_span_days": 84,
+        "history_before_first_origin_days": 56,
+        "history_note": "history before the first fresh origin may come from the committed series; training and calibration targets still end before each origin",
+        "rule": "promote only on at least 5 percent improvement in 7-day total MAE against seasonal_naive, with coverage_80 no more than 5 percentage points below the baseline and bill error and decision regret not rising",
+        "series": "quarter-hour interval export with timestamp and kWh per slot, complete days only, peak-window kWh derivable for the bill and regret guardrails"
+      }
+    },
+    "synthetic_validation": {
+      "comparisons_7d": [
+        {
+          "baseline": "seasonal_naive",
+          "horizon_days": 7,
+          "losses": 7,
+          "mae_difference_ci_95": [
+            -0.15136005012169404,
+            3.5735633260555
+          ],
+          "mae_difference_kwh": 2.0095486597182264,
+          "model": "weekday_median",
+          "origins": 9,
+          "ties": 0,
+          "wins": 2
+        },
+        {
+          "baseline": "seasonal_naive",
+          "horizon_days": 7,
+          "losses": 6,
+          "mae_difference_ci_95": [
+            -0.21280193130604788,
+            2.00288299707315
+          ],
+          "mae_difference_kwh": 0.5988652794266172,
+          "model": "ridge_recursive",
+          "origins": 9,
+          "ties": 0,
+          "wins": 3
+        },
+        {
+          "baseline": "seasonal_naive",
+          "horizon_days": 7,
+          "losses": 6,
+          "mae_difference_ci_95": [
+            0.1986507996560631,
+            2.3182586469557074
+          ],
+          "mae_difference_kwh": 1.2720213938424507,
+          "model": "elastic_net_recursive",
+          "origins": 9,
+          "ties": 0,
+          "wins": 3
+        },
+        {
+          "baseline": "seasonal_naive",
+          "horizon_days": 7,
+          "losses": 6,
+          "mae_difference_ci_95": [
+            0.029341489509200694,
+            1.685784102240106
+          ],
+          "mae_difference_kwh": 0.620157183212661,
+          "model": "ridge_direct",
+          "origins": 9,
+          "ties": 0,
+          "wins": 3
+        },
+        {
+          "baseline": "seasonal_naive",
+          "horizon_days": 7,
+          "losses": 6,
+          "mae_difference_ci_95": [
+            0.21787582037483666,
+            2.041324398661252
+          ],
+          "mae_difference_kwh": 0.8978797692083399,
+          "model": "elastic_net_direct",
+          "origins": 9,
+          "ties": 0,
+          "wins": 3
+        },
+        {
+          "baseline": "seasonal_naive",
+          "horizon_days": 7,
+          "losses": 7,
+          "mae_difference_ci_95": [
+            -0.15136005012169404,
+            3.5735633260555
+          ],
+          "mae_difference_kwh": 2.0095486597182264,
+          "model": "quantile_weekday",
+          "origins": 9,
+          "ties": 0,
+          "wins": 2
+        },
+        {
+          "baseline": "seasonal_naive",
+          "horizon_days": 7,
+          "losses": 6,
+          "mae_difference_ci_95": [
+            -0.12396327800271933,
+            1.4567656108382907
+          ],
+          "mae_difference_kwh": 0.6527084975975284,
+          "model": "convex_ensemble_equal",
+          "origins": 9,
+          "ties": 0,
+          "wins": 3
+        }
+      ],
+      "description": "Labelled synthetic fixture generated in code; not measured household usage. Validates the outer-window harness end to end and cannot promote.",
+      "origins": [
+        "2025-12-03",
+        "2025-12-10",
+        "2025-12-17",
+        "2025-12-24",
+        "2025-12-31",
+        "2026-01-07",
+        "2026-01-14",
+        "2026-01-21",
+        "2026-01-28"
+      ],
+      "outer_windows": 3,
+      "promotion_decision": "not_measured",
+      "provenance": "synthetic_fixture",
+      "rows_7d": [
+        {
+          "bill_error_usd": 0.6163659867667882,
+          "coverage_80": 0.7777777777777778,
+          "decision_regret_usd": 0.0,
+          "mae_kwh": 3.3166980357430416,
+          "model": "seasonal_naive"
+        },
+        {
+          "bill_error_usd": 0.9920366683078092,
+          "coverage_80": 0.6666666666666666,
+          "decision_regret_usd": 0.0,
+          "mae_kwh": 5.326246695461268,
+          "model": "weekday_median"
+        },
+        {
+          "bill_error_usd": 0.7437366698169053,
+          "coverage_80": 0.7777777777777778,
+          "decision_regret_usd": 0.0,
+          "mae_kwh": 3.9155633151696585,
+          "model": "ridge_recursive"
+        },
+        {
+          "bill_error_usd": 0.8620248235015916,
+          "coverage_80": 0.7777777777777778,
+          "decision_regret_usd": 0.0,
+          "mae_kwh": 4.588719429585492,
+          "model": "elastic_net_recursive"
+        },
+        {
+          "bill_error_usd": 0.7241235387395045,
+          "coverage_80": 0.7777777777777778,
+          "decision_regret_usd": 0.0,
+          "mae_kwh": 3.9368552189557025,
+          "model": "ridge_direct"
+        },
+        {
+          "bill_error_usd": 0.7875171564003338,
+          "coverage_80": 0.7777777777777778,
+          "decision_regret_usd": 0.0,
+          "mae_kwh": 4.214577804951381,
+          "model": "elastic_net_direct"
+        },
+        {
+          "bill_error_usd": 0.9920366683078092,
+          "coverage_80": 0.5555555555555556,
+          "decision_regret_usd": 0.0,
+          "mae_kwh": 5.326246695461268,
+          "model": "quantile_weekday"
+        },
+        {
+          "bill_error_usd": 0.7533037399029932,
+          "coverage_80": 0.7777777777777778,
+          "decision_regret_usd": 0.0,
+          "mae_kwh": 3.9694065333405697,
+          "model": "convex_ensemble_equal"
+        }
+      ],
+      "seed": 20261217,
+      "window_origins": [
+        [
+          "2025-12-03",
+          "2025-12-10",
+          "2025-12-17"
+        ],
+        [
+          "2025-12-24",
+          "2025-12-31",
+          "2026-01-07"
+        ],
+        [
+          "2026-01-14",
+          "2026-01-21",
+          "2026-01-28"
+        ]
+      ]
+    }
+  },
   "preregistration": {
     "baseline_candidate": "seasonal_naive",
     "baseline_selection": "frozen before evaluation: seasonal naive leads the historical final holdout on daily MAE, so it is the reference baseline",
