@@ -152,7 +152,16 @@ def test_stage3_wattwise_11_committed_series_and_artifact():
     artifact = json.loads(
         (ROOT / "demo" / "horizon_origins.json").read_text())
     assert artifact["origins"] == result["origins"]
-    assert artifact["by_horizon"] == result["by_horizon"]
+    # Numeric fields agree to float noise across library versions;
+    # counts, methods and horizons must match exactly.
+    assert len(artifact["by_horizon"]) == len(result["by_horizon"])
+    for stored, fresh in zip(artifact["by_horizon"],
+                             result["by_horizon"]):
+        for key, value in stored.items():
+            if isinstance(value, float):
+                assert fresh[key] == pytest.approx(value, rel=1e-9)
+            else:
+                assert fresh[key] == value
     assert artifact["issued_weather"]["status"] == "not_measured"
     assert artifact["input"]["path"] == "demo/pseg_interval_15min.csv"
     assert len(artifact["input"]["sha256"]) == 64
