@@ -10,6 +10,7 @@ are resampled to hourly by even allocation.
 """
 
 import datetime as dt
+import math
 import xml.etree.ElementTree as ET
 from zoneinfo import ZoneInfo
 
@@ -102,8 +103,15 @@ def ingest_greenbutton_xml(path_or_xml: str):
     as events. Duplicate readings, non-monotonic document order,
     durations that are not whole hours, and overlapping readings raise
     :class:`InvalidExportError` instead of being summed or split
-    silently. Re-running the parser over the same feed gives identical
-    series and events.
+    silently. The same refusal covers malformed readings: a missing or
+    unparseable start, duration or value, a non-finite or negative
+    value, a start that falls off the hourly grid, and a
+    ``powerOfTenMultiplier`` that is not an integer are each reported
+    as typed events and reject the feed, so no reading is dropped,
+    defaulted, rescaled by a guessed multiplier or shifted into an
+    earlier hour while the rest of the feed imports cleanly.
+    Re-running the parser over the same feed gives identical series
+    and events.
     """
     if "<feed" in path_or_xml[:5000] or path_or_xml.lstrip().startswith("<"):
         xml_text = path_or_xml
@@ -111,28 +119,77 @@ def ingest_greenbutton_xml(path_or_xml: str):
         with open(path_or_xml, "r", encoding="utf-8") as f:
             xml_text = f.read()
 
-    root = ET.fromstring(xml_text)
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError as exc:
+        raise InvalidExportError(
+            "Invalid Green Button export semantics; see events",
+            [DataQualityEvent(
+                DataQualityKind.INVALID_EXPORT, None,
+                f"Green Button feed is not well-formed XML: {exc}",
+                "error")]) from exc
     readings = []  # (epoch start, duration seconds, Wh) in document order
+    parse_events: list[DataQualityEvent] = []
     for block in root.findall(".//espi:IntervalBlock", _NS):
         mult_txt = _text(block, ".//espi:powerOfTenMultiplier")
-        try:
-            multiplier = int(mult_txt) if mult_txt is not None else 0
-        except ValueError:
-            multiplier = 0
+        multiplier = 0
+        scale = 1.0
+        multiplier_ok = True
+        if mult_txt is not None:
+            try:
+                multiplier = int(mult_txt)
+                # The scale factor itself must be representable: an
+                # exponent like 999999 would otherwise rescale the
+                # whole block by an unrepresentable power of ten, and
+                # a large negative exponent underflows to a scale of
+                # exactly zero, silently erasing every reading.
+                scale = 10.0 ** multiplier
+                if scale == 0.0:
+                    raise OverflowError("multiplier underflows to zero")
+            except (ValueError, OverflowError):
+                multiplier_ok = False
+                parse_events.append(DataQualityEvent(
+                    DataQualityKind.INVALID_EXPORT, None,
+                    f"powerOfTenMultiplier {mult_txt!r} is not a "
+                    "representable integer power of ten; readings are "
+                    "never rescaled by a guessed multiplier", "error"))
         for reading in block.findall("espi:IntervalReading", _NS):
             start = _text(reading, "espi:timePeriod/espi:start")
             duration = _text(reading, "espi:timePeriod/espi:duration")
             value = _text(reading, "espi:value")
-            if start is None or value is None:
+            missing = [name for name, text in (
+                ("start", start), ("duration", duration),
+                ("value", value)) if not text]
+            if missing:
+                parse_events.append(DataQualityEvent(
+                    DataQualityKind.INVALID_EXPORT, None,
+                    "Green Button reading is missing "
+                    + ", ".join(missing)
+                    + "; incomplete readings are never dropped or "
+                    "defaulted silently", "error"))
                 continue
             try:
                 epoch = int(start)
-                wh = float(value) * (10 ** multiplier)
-                dur = int(duration) if duration else 3600
-            except (ValueError, OverflowError):
+                dur = int(duration)
+                wh = float(value) * scale if multiplier_ok else 0.0
+                # The epoch must name a real instant; an out-of-range
+                # start rejects the feed instead of crashing later.
+                dt.datetime.fromtimestamp(epoch, tz=dt.timezone.utc)
+            except (ValueError, OverflowError, OSError):
+                parse_events.append(DataQualityEvent(
+                    DataQualityKind.INVALID_EXPORT, None,
+                    f"Green Button reading start={start!r} "
+                    f"duration={duration!r} value={value!r} does not "
+                    "parse as an epoch start, a whole-second duration "
+                    "and a numeric value; malformed readings are "
+                    "never dropped silently", "error"))
                 continue
             readings.append((epoch, dur, wh))
 
+    if parse_events:
+        raise InvalidExportError(
+            "Invalid Green Button export semantics; see events",
+            parse_events)
     if not readings:
         raise ValueError("No interval readings found in Green Button XML.")
     events: list[DataQualityEvent] = []
@@ -161,7 +218,14 @@ def ingest_greenbutton_xml(path_or_xml: str):
                 f"duration {dur} seconds is not a whole number of hours "
                 "on the hourly grid", "error"))
             break
-        if not pd.notna(wh) or wh < 0:
+        if epoch % 3600 != 0:
+            events.append(DataQualityEvent(
+                DataQualityKind.TIME_UNIT_MISMATCH,
+                str(dt.datetime.fromtimestamp(epoch, tz=dt.timezone.utc)),
+                "reading start is not on the hourly grid; its energy "
+                "is never shifted into an earlier hour", "error"))
+            break
+        if not math.isfinite(wh) or wh < 0:
             events.append(DataQualityEvent(
                 DataQualityKind.INVALID_EXPORT,
                 str(dt.datetime.fromtimestamp(epoch, tz=dt.timezone.utc)),
