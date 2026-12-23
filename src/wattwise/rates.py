@@ -252,16 +252,38 @@ class Rate194History:
                     "period_end"]
 
     def bill_for(self, bill_date, peak_kwh, offpeak_kwh) -> float:
-        """Exact bill in dollars for a period's measured peak/off-peak kWh.
+        """Bill in dollars for peak/off-peak kWh at a period's rates.
 
         bill_date is the YYYY-MM-DD bill date string from the CSV.
+        At the period's own measured usage this reproduces the
+        utility bill. At any other usage level (a what-if cut, a
+        forecast, a seasonal projection priced at this period's
+        rates) every usage-driven component scales with the usage
+        being priced: the MFC and DER charges are per-kWh rates in
+        the bill details, and taxes and adjustments run at a
+        near-constant share of the pre-tax subtotal (6.95 to 7.15
+        percent across the 13 stored periods), so they scale at
+        this period's observed share. Only the basic service charge
+        is fixed for the period. Holding the per-kWh charges and
+        taxes at the anchor period's dollar amounts would understate
+        a larger bill, overstate a smaller one, and under-credit
+        every savings scenario priced through here.
         """
+        if peak_kwh < 0 or offpeak_kwh < 0:
+            raise ValueError("Energy must be nonnegative")
         p = self.periods[bill_date]
-        energy = (peak_kwh * (p["del_peak_rate"] + p["sup_peak_rate"])
-                  + offpeak_kwh * (p["del_offpeak_rate"]
+
+        def subtotal(peak, offpeak):
+            total = peak + offpeak
+            energy = (peak * (p["del_peak_rate"] + p["sup_peak_rate"])
+                      + offpeak * (p["del_offpeak_rate"]
                                    + p["sup_offpeak_rate"]))
-        return (p["basic_usd"] + p["mfc_usd"] + energy + p["der_usd"]
-                + p["other_taxes_usd"])
+            return (p["basic_usd"] + p["mfc_rate"] * total + energy
+                    + p["der_rate"] * total)
+
+        anchor_subtotal = subtotal(p["peak_kwh"], p["offpeak_kwh"])
+        tax_ratio = p["other_taxes_usd"] / anchor_subtotal
+        return subtotal(peak_kwh, offpeak_kwh) * (1.0 + tax_ratio)
 
     def validation_report(self):
         """Modeled vs actual bill for every stored period.
