@@ -68,6 +68,18 @@ class BillForecaster:
     def fit(self, hourly_kwh: pd.Series, temp_f: pd.Series = None):
         daily = hourly_kwh.resample("D").sum()
         daily = daily[daily > 0]
+        # Meter exports rarely start and end at midnight. A partial
+        # first or last day summed as if it were a whole day drags
+        # the fitted level down, so fit on complete days only: a
+        # day counts as complete when it carries both its first and
+        # its last hour. Series with no complete day (for example
+        # daily-spaced input) keep every day.
+        hours = pd.DataFrame({"date": hourly_kwh.index.date,
+                              "hour": hourly_kwh.index.hour})
+        span = hours.groupby("date")["hour"].agg(["min", "max"])
+        complete = span[(span["min"] == 0) & (span["max"] == 23)].index
+        if len(complete):
+            daily = daily[np.isin(daily.index.date, list(complete))]
         if temp_f is not None:
             dd = _degree_days(temp_f)
             dd = dd.reindex(daily.index, fill_value=0.0)
@@ -131,6 +143,23 @@ def forecast_month_bill(hourly_kwh: pd.Series, rate,
         hi = float(fc["hi_kwh"].sum())
     else:
         fc, proj, lo, hi = None, 0.0, 0.0, 0.0
+
+    # The current day is usually only partly metered. Its remaining
+    # hours still belong to this month, peak window included, so add
+    # the unobserved share of today's forecast instead of jumping
+    # straight to tomorrow. daily_forecast keeps listing the full
+    # remaining days; the partial-day remainder is in the totals.
+    today = last.normalize()
+    observed_hours = hourly_kwh.index[
+        hourly_kwh.index.normalize() == today].hour.nunique()
+    remaining_fraction = max(24 - observed_hours, 0) / 24.0
+    if remaining_fraction > 0:
+        today_fc = model.predict_days(pd.DatetimeIndex([today]),
+                                      temp_f)
+        proj += remaining_fraction * float(
+            today_fc["forecast_kwh"].iloc[0])
+        lo += remaining_fraction * float(today_fc["lo_kwh"].iloc[0])
+        hi += remaining_fraction * float(today_fc["hi_kwh"].iloc[0])
 
     total_kwh = actual_kwh + proj
     summer = 6 <= last.month <= 9
