@@ -41,15 +41,25 @@ def test_peak_drift_math():
 def test_what_if_matches_manual_calc():
     rates = Rate194History()
     bill_date = sorted(rates.periods.keys())[-1]
-    # Shifting 100% of peak off-peak: the saving must equal the peak
-    # premium times the peak kWh, computed by hand.
+    # Shifting 100% of peak off-peak: the saving is the peak premium
+    # times the peak kWh, grossed up by the period's tax share,
+    # because the taxed subtotal shrinks with the energy charge.
     p = rates.periods[bill_date]
     premium = (p["del_peak_rate"] + p["sup_peak_rate"]
                - p["del_offpeak_rate"] - p["sup_offpeak_rate"])
+    anchor_energy = (p["peak_kwh"] * (p["del_peak_rate"]
+                                      + p["sup_peak_rate"])
+                     + p["offpeak_kwh"] * (p["del_offpeak_rate"]
+                                           + p["sup_offpeak_rate"]))
+    anchor_subtotal = (p["basic_usd"]
+                       + (p["mfc_rate"] + p["der_rate"]) * p["kwh"]
+                       + anchor_energy)
+    tax_ratio = p["other_taxes_usd"] / anchor_subtotal
     out = what_if(peak_shift_pct=100.0, rates=rates)
     manual = rates.bill_for(bill_date, 0.0, 320.0)
     assert abs(out["peak_shift"]["new_bill_usd"] - manual) < 0.01
-    assert abs(out["peak_shift"]["saving_usd"] - 39.0 * premium) < 0.01
+    assert abs(out["peak_shift"]["saving_usd"]
+               - 39.0 * premium * (1.0 + tax_ratio)) < 0.01
     # Baseline reproduces the anchor bill.
     assert abs(out["baseline_bill_usd"] - p["bill_usd"]) < 0.01
 
