@@ -14,7 +14,7 @@ from .measured import (load_billing_history, load_appliance_estimates,
                        load_monthly, load_hourly_oct17, make_measured_profile,
                        history_summary)
 from .appliances import APPLIANCES, FLEXIBLE_NAMES
-from .disagg import disaggregate, learn_shapes
+from .disagg import clock_hour_vector, disaggregate, learn_shapes
 from .forecast import BillForecaster, forecast_month_bill
 from .anomalies import daily_anomalies, explain_anomaly, typical_weekday_profile
 from .weather import temperature_sensitivity, degree_days
@@ -58,7 +58,7 @@ __all__ = [
     "load_billing_history", "load_appliance_estimates", "load_monthly",
     "load_hourly_oct17", "make_measured_profile", "history_summary",
     "APPLIANCES", "FLEXIBLE_NAMES",
-    "disaggregate", "learn_shapes",
+    "clock_hour_vector", "disaggregate", "learn_shapes",
     "BillForecaster", "forecast_month_bill",
     "daily_anomalies", "explain_anomaly", "typical_weekday_profile",
     "temperature_sensitivity", "degree_days",

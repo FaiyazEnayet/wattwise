@@ -12,13 +12,33 @@ import datetime as dt
 import numpy as np
 import pandas as pd
 
-from .disagg import disaggregate_day
+from .disagg import clock_hour_vector, disaggregate_day
+
+
+def _complete_days(hourly: pd.Series) -> set:
+    """Dates covering at least 23 distinct clock hours.
+
+    A 23-hour spring-forward day is complete; a partial first or
+    last day of an export is not, and its truncated total must
+    never enter a baseline or be flagged as a low-usage day.
+    """
+    hours = pd.DataFrame({"date": hourly.index.date,
+                          "hour": hourly.index.hour})
+    distinct = hours.groupby("date")["hour"].nunique()
+    return set(distinct[distinct >= 23].index)
 
 
 def daily_anomalies(hourly: pd.Series, z_thresh: float = 2.5,
                     min_history: int = 14) -> pd.DataFrame:
-    """Flag anomalous days. Returns date, kwh, baseline, z, pct_over."""
+    """Flag anomalous days. Returns date, kwh, baseline, z, pct_over.
+
+    Only complete days (at least 23 distinct clock hours) enter:
+    a partial export day sums to a fraction of a day and would
+    otherwise flag as a low-usage anomaly and drag the baseline.
+    """
     daily = hourly.resample("D").sum()
+    complete = _complete_days(hourly)
+    daily = daily[[d.date() in complete for d in daily.index]]
     daily = daily[daily > 0]
     rows = []
     for date, kwh in daily.items():
@@ -47,7 +67,10 @@ def explain_anomaly(hourly: pd.Series, date: dt.date, shapes: dict,
     Compares the day's disaggregation against the baseline's: the
     appliances whose attributed energy grew most are the likely drivers.
     """
-    day = hourly.loc[hourly.index.date == date].to_numpy()[:24]
+    # Align by clock hour: a spring-forward day has 23 values and
+    # a fall-back day 25, so positional indexing would shift the
+    # evening into the wrong slot or drop the last hour outright.
+    day = clock_hour_vector(hourly.loc[hourly.index.date == date])
     excess = day - baseline_profile
     excess_kwh = float(np.clip(excess, 0, None).sum())
 
@@ -82,13 +105,30 @@ def explain_anomaly(hourly: pd.Series, date: dt.date, shapes: dict,
 
 
 def typical_weekday_profile(hourly: pd.Series, weekday: int) -> np.ndarray:
-    """Mean 24-h profile for a weekday, excluding anomalous days."""
+    """Mean 24-h profile for a weekday, excluding anomalous days.
+
+    Hours are averaged by clock hour over the selected days. The
+    previous positional reshape into (-1, 24) rows crashed when a
+    selected day was partial (the shipped export ends on a
+    15-hour Saturday) and silently shifted every later day into
+    the wrong hours after any gap or daylight-saving day. Only
+    complete days set the anomaly band and enter the profile, so
+    a truncated export day cannot distort either.
+    """
     daily = hourly.resample("D").sum()
+    complete = _complete_days(hourly)
+    daily = daily[[d.date() in complete for d in daily.index]]
+    if daily.empty:
+        return np.zeros(24)
     mu, sd = daily.mean(), daily.std()
-    ok_days = {d.date() for d, v in daily.items() if abs(v - mu) < 2.5 * sd}
+    if not np.isfinite(sd) or sd == 0:
+        ok_days = {d.date() for d in daily.index}
+    else:
+        ok_days = {d.date() for d, v in daily.items()
+                   if abs(v - mu) < 2.5 * sd}
     sel = hourly[[ts.date() in ok_days and ts.weekday() == weekday
                   for ts in hourly.index]]
     if len(sel) == 0:
         return np.zeros(24)
-    mat = sel.to_numpy().reshape(-1, 24)
-    return mat.mean(axis=0)
+    profile = sel.groupby(sel.index.hour).mean()
+    return profile.reindex(range(24), fill_value=0.0).to_numpy()
