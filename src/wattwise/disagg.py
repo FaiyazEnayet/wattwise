@@ -48,11 +48,35 @@ def learn_shapes(end_use: pd.DataFrame) -> dict:
     return shapes
 
 
+def clock_hour_vector(day: pd.Series) -> np.ndarray:
+    """One day's hourly kWh as a 24-vector indexed by clock hour.
+
+    Alignment is by the timestamp's clock hour, never by position:
+    a spring-forward day has 23 values with no 02:00 slot, a
+    fall-back day has 25 with 01:00 twice, and a gap leaves its
+    hour at zero. Duplicate clock hours sum, so the vector always
+    carries the day's full metered energy; taking the first 24
+    values positionally would drop the fall-back day's last hour
+    and shift every hour after a gap into the wrong slot.
+    """
+    vector = np.zeros(24)
+    for ts, value in day.items():
+        vector[ts.hour] += float(value)
+    return vector
+
+
 def disaggregate_day(hourly_kwh: np.ndarray, shapes: dict):
     """Split one day (24 hourly kWh) into per-appliance kWh.
 
     Returns (attribution dict, rmse of reconstruction).
     """
+    hourly_kwh = np.asarray(hourly_kwh, dtype=float)
+    if hourly_kwh.shape != (24,):
+        raise ValueError(
+            f"disaggregate_day needs 24 clock-hour values, "
+            f"got shape {hourly_kwh.shape}; build them with "
+            f"clock_hour_vector so daylight-saving and gap days "
+            f"align by clock hour")
     names = [a.name for a in APPLIANCES]
     A = np.column_stack([shapes[n] for n in names])  # hourly share per kWh
     x, _ = nnls(A, hourly_kwh)
@@ -63,7 +87,15 @@ def disaggregate_day(hourly_kwh: np.ndarray, shapes: dict):
 
 def disaggregate(hourly: pd.Series, shapes: dict = None,
                  learned_from: pd.DataFrame = None) -> pd.DataFrame:
-    """Disaggregate a full hourly series into daily appliance kWh."""
+    """Disaggregate a full hourly series into daily appliance kWh.
+
+    A day enters when it covers at least 23 distinct clock hours:
+    a 23-hour spring-forward day is a complete day of meter data,
+    while a partial first or last day stays out so its truncated
+    total is never attributed as a full day. Each day is aligned
+    by clock hour (see `clock_hour_vector`), so the fall-back
+    day's 25th hour is attributed instead of dropped.
+    """
     if shapes is None:
         shapes = learn_shapes(learned_from) if learned_from is not None \
             else _default_shapes()
@@ -71,9 +103,9 @@ def disaggregate(hourly: pd.Series, shapes: dict = None,
     rows, rmses = [], []
     for d in days:
         day = hourly.loc[hourly.index.date == d]
-        if len(day) < 24:
+        if day.index.hour.nunique() < 23:
             continue
-        attr, rmse = disaggregate_day(day.to_numpy()[:24], shapes)
+        attr, rmse = disaggregate_day(clock_hour_vector(day), shapes)
         attr["date"] = d
         rows.append(attr)
         rmses.append(rmse)
