@@ -5,8 +5,13 @@ customer portal exports as "Green Button data": a feed of IntervalBlocks,
 each holding timestamped IntervalReadings. Returns an hourly kWh series.
 
 Value semantics follow the spec: energy_kwh = value * 10**powerOfTenMultiplier
-/ 1000, where the raw value is in watt-hours. Durations other than one hour
-are resampled to hourly by even allocation.
+/ 1000, where the raw value is in watt-hours. Epoch starts are absolute
+time and are converted in the household timezone (America/New_York by
+default), never the host machine's timezone, so the same export stamps
+the same local hours on a laptop and on a UTC server. Durations other
+than one hour are allocated to clock hours in proportion to their
+overlap with each hour, so a reading that straddles the 3 PM peak
+boundary splits at the boundary instead of landing whole on one side.
 """
 
 import datetime as dt
@@ -38,12 +43,44 @@ def _text(el, path):
     return node.text.strip() if node is not None and node.text else None
 
 
-def read_greenbutton_xml(path_or_xml: str) -> pd.Series:
+def _hour_segments(epoch: float, duration: float, zone: ZoneInfo):
+    """Split [epoch, epoch + duration) at local clock-hour boundaries.
+
+    Yields (naive local hour stamp, seconds of overlap). Arithmetic
+    stays in epoch seconds and each segment start is converted on its
+    own, so the fall-back duplicate hour yields two segments with the
+    same naive stamp (the caller sums them, conserving energy) and
+    the spring-forward missing hour yields none.
+    """
+    end = epoch + duration
+    cursor = epoch
+    while cursor < end:
+        local = dt.datetime.fromtimestamp(cursor, tz=zone)
+        into_hour = local.minute * 60 + local.second \
+            + local.microsecond / 1e6
+        boundary = cursor - into_hour + 3600.0
+        segment_end = min(end, boundary)
+        stamp = local.replace(minute=0, second=0,
+                              microsecond=0, tzinfo=None)
+        yield stamp, segment_end - cursor
+        cursor = segment_end
+
+
+def read_greenbutton_xml(path_or_xml: str,
+                         tz="America/New_York") -> pd.Series:
     """Read a Green Button XML file into an hourly kWh pandas Series.
 
-    Accepts a file path or a raw XML string. The series index is timezone-naive
-    local timestamps; values are kWh per hour.
+    Accepts a file path or a raw XML string. The series index is
+    timezone-naive local timestamps in `tz` (an IANA name or a
+    ZoneInfo; America/New_York by default, matching the strict
+    `ingest_greenbutton_xml` path); values are kWh per hour. The
+    host machine's timezone never enters the conversion: epoch
+    seconds are absolute, and pricing a 3 PM peak hour correctly
+    cannot depend on where the code happens to run. Readings whose
+    duration is not one hour are allocated across the clock hours
+    they overlap, in proportion to the overlap.
     """
+    zone = tz if isinstance(tz, ZoneInfo) else ZoneInfo(tz)
     if "<feed" in path_or_xml[:5000] or path_or_xml.lstrip().startswith("<"):
         xml_text = path_or_xml
     else:
@@ -65,21 +102,23 @@ def read_greenbutton_xml(path_or_xml: str) -> pd.Series:
             if start is None or value is None:
                 continue
             try:
-                ts = dt.datetime.fromtimestamp(int(start), tz=dt.timezone.utc)
-                ts = ts.astimezone().replace(tzinfo=None)  # local naive
+                epoch = int(start)
+                # The epoch must name a real instant in the household
+                # timezone; out-of-range starts are skipped here and
+                # refused outright by the strict ingest path.
+                dt.datetime.fromtimestamp(epoch, tz=zone)
                 wh = float(value) * (10 ** multiplier)
-                dur_h = float(duration) / 3600.0 if duration else 1.0
-            except (ValueError, OverflowError):
+                dur_s = float(duration) if duration else 3600.0
+            except (ValueError, OverflowError, OSError):
                 continue
-            if dur_h <= 0:
+            if dur_s <= 0:
                 continue
-            # Evenly allocate sub/super-hourly intervals across whole hours.
+            # Allocate across clock hours by overlap, so energy is
+            # conserved and a reading straddling an hour boundary
+            # (the 3 PM peak start included) splits at the boundary.
             kwh_total = wh / 1000.0
-            n_hours = max(int(round(dur_h)), 1)
-            per_hour = kwh_total / n_hours
-            base = ts.replace(minute=0, second=0, microsecond=0)
-            for i in range(n_hours):
-                records.append((base + dt.timedelta(hours=i), per_hour))
+            for stamp, overlap_s in _hour_segments(epoch, dur_s, zone):
+                records.append((stamp, kwh_total * overlap_s / dur_s))
 
     if not records:
         raise ValueError("No interval readings found in Green Button XML.")
