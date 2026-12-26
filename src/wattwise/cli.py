@@ -35,7 +35,7 @@ def main(argv=None) -> int:
     household.add_argument('--bills', default=None,
                            help='Optional bill CSV in the wattwise.household schema')
     household.add_argument('--tariff-json', default=None,
-                           help='JSON file with a tariff spec for tariff_from_spec')
+                           help='Bring-your-own tariff config JSON file (see docs/generalized-pipeline.md)')
     household.add_argument('--tariff', default=None, choices=['pseg-194'],
                            help='Built-in tariff to use instead of --tariff-json')
     household.add_argument('--supply-rate', type=float, default=None,
@@ -66,11 +66,13 @@ def main(argv=None) -> int:
         from pathlib import Path
         from .household import (HouseholdDataset, build_household_report,
                                 load_household_bills, load_household_intervals,
-                                rate194_tariff, report_bytes, tariff_from_spec)
+                                load_tariff_config, rate194_tariff, report_bytes)
         if args.tariff_json:
-            import json as _json
-            tariff = tariff_from_spec(
-                _json.loads(Path(args.tariff_json).read_text(encoding='utf-8')))
+            from .household import SchemaError
+            try:
+                tariff = load_tariff_config(args.tariff_json)
+            except SchemaError as exc:
+                parser.error(str(exc))
         elif args.tariff == 'pseg-194':
             kw = {} if args.supply_rate is None else {'supply_rate': args.supply_rate}
             tariff = rate194_tariff(**kw)

@@ -64,9 +64,11 @@ the household (lowercase slug); it must not be a name or address.
 
 from __future__ import annotations
 
+import datetime as _dt
 import json
 import math
 import re
+from pathlib import Path
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -74,12 +76,13 @@ import pandas as pd
 
 __all__ = [
     "SchemaError", "FlatTariff", "TimeOfUseTariff", "rate194_tariff",
-    "tariff_from_spec", "load_household_intervals", "load_household_bills",
+    "tariff_from_spec", "load_tariff_config", "TARIFF_CONFIG_SCHEMA", "load_household_intervals", "load_household_bills",
     "HouseholdDataset", "summarize_household", "build_household_report",
     "report_bytes", "REPORT_SCHEMA",
 ]
 
 REPORT_SCHEMA = "wattwise-household-report/1"
+TARIFF_CONFIG_SCHEMA = "wattwise-tariff-config/1"
 
 _INTERVAL_COLUMNS = {"timestamp", "kwh"}
 _PSEG_COLUMNS = {"Start", "kWh", "kW"}
@@ -243,6 +246,18 @@ class TimeOfUseTariff:
             _nonnegative(f, getattr(self, f))
         if not (0 <= self.peak_start_hour < self.peak_end_hour <= 24):
             raise ValueError("peak window must satisfy 0 <= start < end <= 24")
+        weekdays = tuple(self.peak_weekdays)
+        if (not weekdays or len(set(weekdays)) != len(weekdays)
+                or any(isinstance(d, bool) or not isinstance(d, int)
+                       or not 0 <= d <= 6 for d in weekdays)):
+            raise ValueError(
+                "peak_weekdays must be distinct integers in 0..6 (Mon=0)")
+        object.__setattr__(self, "peak_weekdays", weekdays)
+        holidays = frozenset(self.holidays)
+        if any(not isinstance(d, _dt.date) or isinstance(d, _dt.datetime)
+               for d in holidays):
+            raise ValueError("holidays must be datetime.date values")
+        object.__setattr__(self, "holidays", holidays)
 
     def is_peak(self, timestamp) -> bool:
         ts = pd.Timestamp(timestamp)
@@ -295,48 +310,152 @@ def rate194_tariff(supply_rate=None, holidays=None) -> Rate194Tariff:
     return Rate194Tariff(supply_rate=supply_rate, holidays=holidays)
 
 
-def tariff_from_spec(spec: dict):
-    """Build a tariff from a JSON-able spec dict.
+def _config_number(spec, field_name):
+    value = spec[field_name]
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise SchemaError(f"tariff field {field_name} must be a number")
+    value = float(value)
+    if not math.isfinite(value) or value < 0:
+        raise SchemaError(
+            f"tariff field {field_name} must be finite and nonnegative")
+    return value
 
-    ``{"kind": "flat", ...}`` takes the FlatTariff rate fields;
-    ``{"kind": "tou", ...}`` takes the TimeOfUseTariff fields (peak
-    hours and weekdays optional). Unknown kinds, missing fields and
-    negative or non-finite rates raise SchemaError.
+
+def _config_int(spec, field_name, lo, hi):
+    value = spec[field_name]
+    if isinstance(value, bool) or not isinstance(value, int) \
+            or not lo <= value <= hi:
+        raise SchemaError(
+            f"tariff field {field_name} must be an integer in {lo}..{hi}")
+    return value
+
+
+def tariff_from_spec(spec: dict):
+    """Build a tariff from a validated tariff-config dict.
+
+    Kinds: ``flat`` and ``tou`` take declared rate fields (tou also
+    accepts ``peak_start_hour``, ``peak_end_hour``, ``peak_weekdays``
+    as distinct integers Mon=0..Sun=6, and ``holidays`` as ISO dates
+    excluded from peak). ``pseg-194`` is the built-in PSEG Rate 194,
+    with optional ``supply_rate``; it is the exact default the measured
+    household path already uses. An optional ``schema`` field, when
+    present, must equal ``TARIFF_CONFIG_SCHEMA``.
+
+    Validation is strict and fails loudly: unknown or missing fields,
+    booleans or strings where numbers belong, negative or non-finite
+    rates, an empty name, an inverted peak window, duplicate or
+    out-of-range weekdays, and unparseable holidays all raise
+    SchemaError. Nothing is coerced silently, so a typo in a rate
+    sheet cannot quietly price a household at the wrong rate.
     """
-    if not isinstance(spec, dict) or "kind" not in spec:
-        raise SchemaError("tariff spec must be a dict with a 'kind'")
-    kind = spec["kind"]
+    if not isinstance(spec, dict):
+        raise SchemaError("tariff config must be a JSON object")
+    if "schema" in spec and spec["schema"] != TARIFF_CONFIG_SCHEMA:
+        raise SchemaError(
+            f"tariff config schema must be {TARIFF_CONFIG_SCHEMA!r}")
+    kind = spec.get("kind")
     fields_by_kind = {
-        "flat": ("name", "delivery_per_kwh", "supply_per_kwh",
-                 "daily_service_charge"),
-        "tou": ("name", "peak_delivery_per_kwh", "offpeak_delivery_per_kwh",
-                "peak_supply_per_kwh", "offpeak_supply_per_kwh",
-                "daily_service_charge"),
+        "flat": ({"name", "delivery_per_kwh", "supply_per_kwh",
+                  "daily_service_charge"}, set()),
+        "tou": ({"name", "peak_delivery_per_kwh",
+                 "offpeak_delivery_per_kwh", "peak_supply_per_kwh",
+                 "offpeak_supply_per_kwh", "daily_service_charge"},
+                {"peak_start_hour", "peak_end_hour", "peak_weekdays",
+                 "holidays"}),
+        "pseg-194": (set(), {"name", "supply_rate"}),
     }
     if kind not in fields_by_kind:
         raise SchemaError(f"unknown tariff kind {kind!r}")
-    required = fields_by_kind[kind]
-    missing = [f for f in required if f not in spec]
+    required, optional = fields_by_kind[kind]
+    present = set(spec) - {"kind", "schema"}
+    missing = sorted(required - present)
     if missing:
-        raise SchemaError(f"tariff spec is missing field(s) {missing}")
-    kwargs = {}
-    for key, value in spec.items():
-        if key in ("kind",):
-            continue
-        if key in ("peak_weekdays",):
-            value = tuple(int(v) for v in value)
-        elif key not in ("name",):
+        raise SchemaError(f"tariff config is missing field(s) {missing}")
+    unknown = sorted(present - required - optional)
+    if unknown:
+        raise SchemaError(f"tariff config has unknown field(s) {unknown}")
+    if "name" in present:
+        name = spec["name"]
+        if not isinstance(name, str) or not name.strip():
+            raise SchemaError("tariff name must be a nonempty string")
+    if kind == "pseg-194":
+        supply = (_config_number(spec, "supply_rate")
+                  if "supply_rate" in present else None)
+        tariff = rate194_tariff(supply_rate=supply)
+        if "name" in present:
+            tariff.name = spec["name"].strip()
+        return tariff
+    kwargs = {"name": spec["name"].strip()}
+    for field_name in sorted(required - {"name"}):
+        kwargs[field_name] = _config_number(spec, field_name)
+    if kind == "flat":
+        return FlatTariff(**kwargs)
+    if "peak_start_hour" in present:
+        kwargs["peak_start_hour"] = _config_int(
+            spec, "peak_start_hour", 0, 23)
+    if "peak_end_hour" in present:
+        kwargs["peak_end_hour"] = _config_int(spec, "peak_end_hour", 1, 24)
+    if "peak_weekdays" in present:
+        days = spec["peak_weekdays"]
+        if not isinstance(days, list) or not days:
+            raise SchemaError(
+                "peak_weekdays must be a nonempty list of integers 0..6")
+        checked = []
+        for day in days:
+            if isinstance(day, bool) or not isinstance(day, int) \
+                    or not 0 <= day <= 6:
+                raise SchemaError(
+                    "peak_weekdays must be integers in 0..6 (Mon=0)")
+            checked.append(day)
+        if len(set(checked)) != len(checked):
+            raise SchemaError("peak_weekdays must not repeat a day")
+        kwargs["peak_weekdays"] = tuple(checked)
+    if "holidays" in present:
+        raw = spec["holidays"]
+        if not isinstance(raw, list):
+            raise SchemaError("holidays must be a list of ISO dates")
+        holidays = set()
+        for item in raw:
+            if not isinstance(item, str):
+                raise SchemaError("holidays must be ISO date strings")
             try:
-                value = float(value)
-            except (TypeError, ValueError) as exc:
-                raise SchemaError(f"tariff field {key} is not numeric") from exc
-            if not math.isfinite(value) or value < 0:
-                raise SchemaError(f"tariff field {key} must be finite and nonnegative")
-        kwargs[key] = value
+                holidays.add(_dt.date.fromisoformat(item))
+            except ValueError as exc:
+                raise SchemaError(
+                    f"holiday {item!r} is not an ISO date") from exc
+        if len(holidays) != len(raw):
+            raise SchemaError("holidays must not repeat a date")
+        kwargs["holidays"] = frozenset(holidays)
     try:
-        return FlatTariff(**kwargs) if kind == "flat" else TimeOfUseTariff(**kwargs)
-    except TypeError as exc:
-        raise SchemaError(f"invalid tariff spec: {exc}") from exc
+        return TimeOfUseTariff(**kwargs)
+    except ValueError as exc:
+        raise SchemaError(f"invalid tariff config: {exc}") from exc
+
+
+def load_tariff_config(path):
+    """Load and validate a bring-your-own tariff config JSON file.
+
+    The file holds one tariff-config object as documented in
+    ``tariff_from_spec``. A missing file, invalid JSON, a non-object
+    document, or any schema violation raises SchemaError naming the
+    file, so the CLI reports one clear line instead of a traceback.
+    """
+    config_path = Path(path)
+    try:
+        text = config_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise SchemaError(
+            f"cannot read tariff config {config_path}: {exc}") from exc
+    try:
+        spec = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise SchemaError(
+            f"tariff config {config_path} is not valid JSON: {exc}"
+        ) from exc
+    try:
+        return tariff_from_spec(spec)
+    except SchemaError as exc:
+        raise SchemaError(f"tariff config {config_path}: {exc}") from exc
 
 
 @dataclass

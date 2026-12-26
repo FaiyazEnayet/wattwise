@@ -67,7 +67,17 @@ built from a JSON spec:
 ```
 
 The PSEG Rate 194 class is also available through the same interface
-as `rate194_tariff()`. Tiered block pricing that needs a monthly total
+as `rate194_tariff()`, or as a config file with
+`{"schema": "wattwise-tariff-config/1", "kind": "pseg-194"}`.
+Ready-to-copy examples for all three kinds live in `examples/`
+(`tariff-flat.example.json`, `tariff-tou.example.json`,
+`tariff-pseg-194.example.json`). Config validation is strict:
+unknown or missing fields, string or boolean rates, negative or
+non-finite values, duplicate weekdays or holidays, and an inverted
+peak window all fail with one clear error instead of being coerced,
+so a typo in a rate sheet cannot quietly price a home at the wrong
+rate. Time-of-use configs may declare `peak_weekdays` (Mon=0) and
+`holidays` as ISO dates excluded from peak. Tiered block pricing that needs a monthly total
 (Rate 180's summer tier) is not part of this per-interval interface;
 it keeps its existing path in `wattwise.analyze`.
 
