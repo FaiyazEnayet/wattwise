@@ -41,7 +41,7 @@ from .insights import (forecast_next_bill, peak_drift, what_if,
                        seasonal_outlook, cost_drivers, detect_anomalies)
 from .household import (FlatTariff, TimeOfUseTariff, HouseholdDataset,
                         SchemaError, build_household_report,
-                        load_household_bills, load_household_intervals,
+                        load_household_bills, load_household_intervals, load_tariff_config,
                         rate194_tariff, summarize_household, tariff_from_spec)
 from .provenance import (Provenance, ProvenanceError, attach_provenance,
                          audit_corpus, canonical_import_violations,
@@ -82,7 +82,7 @@ __all__ = [
     "seasonal_outlook", "cost_drivers", "detect_anomalies",
     "FlatTariff", "TimeOfUseTariff", "HouseholdDataset", "SchemaError",
     "build_household_report", "load_household_bills",
-    "load_household_intervals", "rate194_tariff", "summarize_household",
+    "load_household_intervals", "load_tariff_config", "rate194_tariff", "summarize_household",
     "tariff_from_spec",
     "Provenance", "ProvenanceError", "attach_provenance", "audit_corpus",
     "canonical_import_violations", "classify_entrypoint", "classify_path",
