@@ -27,7 +27,32 @@ versioned tariff kernel; this module keeps the published approximation.
 import csv
 import datetime as dt
 from functools import lru_cache
+import math
 import os
+
+def _nonnegative_rate(name, value):
+    """A rate or energy amount: a real number, never coerced.
+
+    Strings and booleans are rejected rather than converted, so a
+    typo cannot silently price a household at $1.00/kWh (True) or
+    crash deep inside a forecast with a concatenation error.
+    """
+    import numbers as _numbers
+    if isinstance(value, bool) or not isinstance(value, _numbers.Real):
+        raise ValueError(f"{name} must be a number, got {value!r}")
+    value = float(value)
+    if not math.isfinite(value) or value < 0:
+        raise ValueError(f"{name} must be finite and nonnegative")
+    return value
+
+
+def _charge_days(days):
+    import numbers as _numbers
+    if isinstance(days, bool) or not isinstance(days, _numbers.Integral) or days < 0:
+        raise ValueError(
+            f"days must be a nonnegative whole number, got {days!r}")
+    return int(days)
+
 
 # Default power-supply rate: published PSEG LI figure, effective 2026-10-01.
 DEFAULT_SUPPLY_RATE = 0.1392  # $/kWh
@@ -134,18 +159,22 @@ class Rate180:
     name = "Rate 180 (flat)"
 
     def __init__(self, supply_rate: float = DEFAULT_SUPPLY_RATE):
-        self.supply_rate = supply_rate
+        self.supply_rate = _nonnegative_rate("supply_rate", supply_rate)
 
     def delivery_rate(self, monthly_kwh: float, summer: bool) -> float:
         """Delivery $/kWh. The summer tier keys off the monthly total."""
+        monthly_kwh = _nonnegative_rate("monthly_kwh", monthly_kwh)
+        if not isinstance(summer, bool):
+            raise ValueError(f"summer must be a boolean, got {summer!r}")
         if summer:
             return 0.1021 if monthly_kwh <= 250 else 0.1294
         return 0.1021
 
     def energy_charge(self, monthly_kwh: float, summer: bool) -> float:
         """Total energy charge for a month: delivery + 100% supply."""
-        if monthly_kwh < 0:
-            raise ValueError("Energy must be nonnegative")
+        monthly_kwh = _nonnegative_rate("monthly_kwh", monthly_kwh)
+        if not isinstance(summer, bool):
+            raise ValueError(f"summer must be a boolean, got {summer!r}")
         # Incremental blocks: crossing 250 kWh does not reprice the first block.
         low = min(monthly_kwh, 250.0)
         high = max(monthly_kwh - 250.0, 0.0)
@@ -157,7 +186,7 @@ class Rate180:
         return self.delivery_rate(monthly_kwh, is_summer(when.date())) + self.supply_rate
 
     def fixed_charge(self, days: int) -> float:
-        return days * DAILY_SERVICE_CHARGE
+        return _charge_days(days) * DAILY_SERVICE_CHARGE
 
 
 class Rate194:
@@ -186,6 +215,14 @@ class Rate194:
 
     def __init__(self, supply_rate: float = DEFAULT_SUPPLY_RATE,
                  holidays=None):
+        supply_rate = _nonnegative_rate("supply_rate", supply_rate)
+        if holidays is not None:
+            if isinstance(holidays, (str, bytes)):
+                raise ValueError("holidays must be datetime.date values")
+            holidays = frozenset(holidays)
+            if any(not isinstance(d, dt.date)
+                   or isinstance(d, dt.datetime) for d in holidays):
+                raise ValueError("holidays must be datetime.date values")
         # holidays=None resolves the federal holidays of each
         # timestamp's own year (WW4); an explicit set is still honored.
         # The previous default pinned the 2026 set for every year.
@@ -193,6 +230,7 @@ class Rate194:
         self.holidays = holidays
 
     def energy_charge(self, kwh: float, when: dt.datetime) -> float:
+        kwh = _nonnegative_rate("kwh", kwh)
         summer = is_summer(when.date())
         holidays = (self.holidays if self.holidays is not None
                     else federal_holidays(when.year))
@@ -206,7 +244,7 @@ class Rate194:
         return self.energy_charge(1.0, when)
 
     def fixed_charge(self, days: int) -> float:
-        return days * DAILY_SERVICE_CHARGE
+        return _charge_days(days) * DAILY_SERVICE_CHARGE
 
 
 _DEMO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -269,8 +307,8 @@ class Rate194History:
         a larger bill, overstate a smaller one, and under-credit
         every savings scenario priced through here.
         """
-        if peak_kwh < 0 or offpeak_kwh < 0:
-            raise ValueError("Energy must be nonnegative")
+        peak_kwh = _nonnegative_rate("peak_kwh", peak_kwh)
+        offpeak_kwh = _nonnegative_rate("offpeak_kwh", offpeak_kwh)
         p = self.periods[bill_date]
 
         def subtotal(peak, offpeak):
@@ -299,7 +337,11 @@ class Rate194History:
                 "period": f"{p['period_start']} to {p['period_end']}",
                 "modeled": round(modeled, 2),
                 "actual": round(p["bill_usd"], 2),
-                "error": round(modeled - p["bill_usd"], 4),
+                # Unrounded: rounding the error to 4 decimals here
+                # reported a worst error of $0.0049 while the true
+                # worst period (2026-04-06) is $0.004927. A
+                # validation report must not round its own verdict.
+                "error": modeled - p["bill_usd"],
             })
         return rows
 

@@ -43,6 +43,8 @@ from .household import (FlatTariff, TimeOfUseTariff, HouseholdDataset,
                         SchemaError, build_household_report,
                         load_household_bills, load_household_intervals, load_tariff_config,
                         rate194_tariff, summarize_household, tariff_from_spec)
+from .bill_explainer import (BillExplanation, explain_bill_change,
+                             load_daily_temperatures)
 from .provenance import (Provenance, ProvenanceError, attach_provenance,
                          audit_corpus, canonical_import_violations,
                          classify_entrypoint, classify_path, mark_current,
@@ -89,6 +91,7 @@ __all__ = [
     "mark_current", "numeric_fingerprint", "provenance_block",
     "require_current", "require_household_claim_source",
     "validate_provenance", "legacy",
+    "BillExplanation", "explain_bill_change", "load_daily_temperatures",
 ]
 
 __version__ = "1.3.0"

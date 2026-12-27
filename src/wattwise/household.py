@@ -125,8 +125,22 @@ def load_household_intervals(path, input_format: str = "canonical") -> pd.DataFr
     Returns a DataFrame indexed by timestamp with one column, `kwh`.
     """
     if input_format == "canonical":
-        frame = pd.read_csv(path)
+        frame = pd.read_csv(path, dtype=str, keep_default_na=False)
         _check_columns(frame, _INTERVAL_COLUMNS, "interval")
+        # The schema is local wall time with no UTC offset. An
+        # offset-bearing timestamp must fail here rather than be
+        # silently converted or kept timezone-aware, either of
+        # which would price peak hours against the wrong clock.
+        if frame["timestamp"].str.contains(
+                r"[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*"
+                r"(?:[Zz]|[+-]\d{2}(?::?\d{2})?)$",
+                regex=True).any():
+            raise SchemaError(
+                "interval timestamps must be local wall time with "
+                "no UTC offset")
+        if frame["kwh"].str.strip().str.lower().isin(
+                ["true", "false"]).any():
+            raise SchemaError("interval kwh must be numeric, not boolean")
         try:
             stamps = pd.to_datetime(frame["timestamp"])
         except (ValueError, TypeError) as exc:
@@ -142,8 +156,13 @@ def load_household_intervals(path, input_format: str = "canonical") -> pd.DataFr
         out.index.name = "timestamp"
         return _validate_series(out)
     if input_format == "pseg":
-        frame = pd.read_csv(path)
+        frame = pd.read_csv(path, dtype=str, keep_default_na=False)
         _check_columns(frame, _PSEG_COLUMNS, "pseg interval")
+        for col in ("kWh", "kW"):
+            if frame[col].str.strip().str.lower().isin(
+                    ["true", "false"]).any():
+                raise SchemaError(
+                    f"pseg interval {col} must be numeric, not boolean")
         try:
             stamps = pd.to_datetime(frame["Start"],
                                     format="%m/%d/%Y %I:%M:%S %p")
@@ -160,13 +179,32 @@ def load_household_intervals(path, input_format: str = "canonical") -> pd.DataFr
 
 def load_household_bills(path) -> pd.DataFrame:
     """Load and validate a bill CSV (see module docstring)."""
-    frame = pd.read_csv(path)
+    frame = pd.read_csv(path, dtype=str, keep_default_na=False)
     _check_columns(frame, _BILL_COLUMNS, "bill")
+    if frame.empty:
+        raise SchemaError("bill file has no rows")
+    for col in ("kwh", "bill_usd"):
+        if frame[col].str.strip().str.lower().isin(
+                ["true", "false"]).any():
+            raise SchemaError(f"bill {col} must be numeric, not boolean")
+    # Period boundaries are calendar dates, [start, end). A
+    # timestamp with a time of day would silently truncate the
+    # fixed-charge day count downstream, so it fails here.
+    for col in ("period_start", "period_end"):
+        for raw in frame[col]:
+            try:
+                _dt.date.fromisoformat(raw.strip())
+            except (ValueError, AttributeError) as exc:
+                raise SchemaError(
+                    f"bill {col} {raw!r} is not an ISO calendar "
+                    "date") from exc
     try:
         starts = pd.to_datetime(frame["period_start"])
         ends = pd.to_datetime(frame["period_end"])
-        kwh = pd.to_numeric(frame["kwh"], errors="raise")
-        usd = pd.to_numeric(frame["bill_usd"], errors="raise")
+        kwh = pd.to_numeric(
+            frame["kwh"].replace("", None), errors="raise")
+        usd = pd.to_numeric(
+            frame["bill_usd"].replace("", None), errors="raise")
     except (ValueError, TypeError) as exc:
         raise SchemaError(f"invalid bill file: {exc}") from exc
     if starts.isna().any() or ends.isna().any():
@@ -189,10 +227,31 @@ def load_household_bills(path) -> pd.DataFrame:
 
 
 def _nonnegative(name: str, value: float) -> float:
+    # No silent coercion: a string or boolean rate is a typo in a
+    # rate sheet, not a number. Direct construction gets the same
+    # strictness tariff_from_spec already applied to JSON configs.
+    if isinstance(value, bool) or not isinstance(
+            value, (int, float, np.integer, np.floating)):
+        raise ValueError(
+            f"{name} must be a number, got {value!r}")
     value = float(value)
     if not math.isfinite(value) or value < 0:
         raise ValueError(f"{name} must be finite and nonnegative")
     return value
+
+
+def _tariff_name(name) -> str:
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("tariff name must be a nonempty string")
+    return name.strip()
+
+
+def _charge_days(days) -> int:
+    if isinstance(days, bool) or not isinstance(
+            days, (int, np.integer)) or int(days) < 0:
+        raise ValueError(
+            f"days must be a nonnegative whole number, got {days!r}")
+    return int(days)
 
 
 @dataclass(frozen=True)
@@ -205,17 +264,19 @@ class FlatTariff:
     daily_service_charge: float
 
     def __post_init__(self):
-        for f in ("delivery_per_kwh", "supply_per_kwh", "daily_service_charge"):
-            _nonnegative(f, getattr(self, f))
+        object.__setattr__(self, "name", _tariff_name(self.name))
+        for f in ("delivery_per_kwh", "supply_per_kwh",
+                  "daily_service_charge"):
+            object.__setattr__(self, f, _nonnegative(f, getattr(self, f)))
 
     def marginal_price(self, timestamp=None) -> float:
         return self.delivery_per_kwh + self.supply_per_kwh
 
     def energy_charge(self, kwh: float, timestamp=None) -> float:
-        return float(kwh) * self.marginal_price(timestamp)
+        return _nonnegative("kwh", kwh) * self.marginal_price(timestamp)
 
     def fixed_charge(self, days: int) -> float:
-        return days * self.daily_service_charge
+        return _charge_days(days) * self.daily_service_charge
 
 
 @dataclass(frozen=True)
@@ -240,12 +301,23 @@ class TimeOfUseTariff:
     holidays: frozenset = field(default_factory=frozenset)
 
     def __post_init__(self):
+        object.__setattr__(self, "name", _tariff_name(self.name))
         for f in ("peak_delivery_per_kwh", "offpeak_delivery_per_kwh",
                   "peak_supply_per_kwh", "offpeak_supply_per_kwh",
                   "daily_service_charge"):
-            _nonnegative(f, getattr(self, f))
+            object.__setattr__(self, f, _nonnegative(f, getattr(self, f)))
+        for f in ("peak_start_hour", "peak_end_hour"):
+            hour = getattr(self, f)
+            if isinstance(hour, bool) or not isinstance(
+                    hour, (int, np.integer)):
+                raise ValueError(
+                    f"{f} must be a whole hour, got {hour!r}")
+            object.__setattr__(self, f, int(hour))
         if not (0 <= self.peak_start_hour < self.peak_end_hour <= 24):
             raise ValueError("peak window must satisfy 0 <= start < end <= 24")
+        if isinstance(self.peak_weekdays, (str, bytes)):
+            raise ValueError(
+                "peak_weekdays must be distinct integers in 0..6 (Mon=0)")
         weekdays = tuple(self.peak_weekdays)
         if (not weekdays or len(set(weekdays)) != len(weekdays)
                 or any(isinstance(d, bool) or not isinstance(d, int)
@@ -253,6 +325,8 @@ class TimeOfUseTariff:
             raise ValueError(
                 "peak_weekdays must be distinct integers in 0..6 (Mon=0)")
         object.__setattr__(self, "peak_weekdays", weekdays)
+        if isinstance(self.holidays, (str, bytes)):
+            raise ValueError("holidays must be datetime.date values")
         holidays = frozenset(self.holidays)
         if any(not isinstance(d, _dt.date) or isinstance(d, _dt.datetime)
                for d in holidays):
@@ -273,10 +347,10 @@ class TimeOfUseTariff:
         return self.offpeak_delivery_per_kwh + self.offpeak_supply_per_kwh
 
     def energy_charge(self, kwh: float, timestamp) -> float:
-        return float(kwh) * self.marginal_price(timestamp)
+        return _nonnegative("kwh", kwh) * self.marginal_price(timestamp)
 
     def fixed_charge(self, days: int) -> float:
-        return days * self.daily_service_charge
+        return _charge_days(days) * self.daily_service_charge
 
 
 class Rate194Tariff:
@@ -299,10 +373,11 @@ class Rate194Tariff:
 
     def energy_charge(self, kwh: float, timestamp) -> float:
         return self._rate.energy_charge(
-            float(kwh), pd.Timestamp(timestamp).to_pydatetime())
+            _nonnegative("kwh", kwh),
+            pd.Timestamp(timestamp).to_pydatetime())
 
     def fixed_charge(self, days: int) -> float:
-        return self._rate.fixed_charge(days)
+        return self._rate.fixed_charge(_charge_days(days))
 
 
 def rate194_tariff(supply_rate=None, holidays=None) -> Rate194Tariff:
@@ -458,6 +533,40 @@ def load_tariff_config(path):
         raise SchemaError(f"tariff config {config_path}: {exc}") from exc
 
 
+def _validate_bills_frame(frame) -> None:
+    """Validate an in-memory bill frame to the load_household_bills schema."""
+    if not isinstance(frame, pd.DataFrame) \
+            or set(frame.columns) != _BILL_COLUMNS or frame.empty:
+        raise SchemaError(
+            "bills must be a nonempty frame with columns "
+            f"{sorted(_BILL_COLUMNS)}")
+    for col in ("period_start", "period_end"):
+        values = frame[col]
+        if not pd.api.types.is_datetime64_any_dtype(values) \
+                or values.isna().any() \
+                or (values != values.dt.normalize()).any():
+            raise SchemaError(
+                f"bill {col} must be calendar dates at midnight")
+    ordered = frame.sort_values("period_start")
+    for row in ordered.itertuples():
+        if not row.period_end > row.period_start:
+            raise SchemaError("bill period_end must be after period_start")
+        for col in ("kwh", "bill_usd"):
+            value = getattr(row, col)
+            if pd.notna(value) and (
+                    isinstance(value, bool)
+                    or not isinstance(value, (int, float, np.integer,
+                                              np.floating))
+                    or not math.isfinite(float(value))
+                    or float(value) < 0):
+                raise SchemaError(
+                    f"bill {col} must be finite and nonnegative")
+    rows = list(ordered.itertuples())
+    for prev, cur in zip(rows, rows[1:]):
+        if cur.period_start < prev.period_end:
+            raise SchemaError("bill periods overlap")
+
+
 @dataclass
 class HouseholdDataset:
     """One household's private files, loaded and validated.
@@ -477,17 +586,43 @@ class HouseholdDataset:
                 "household_id must be an anonymous lowercase slug "
                 "(letters, digits, '-' or '_'), not a name or address")
         if not isinstance(self.intervals, pd.DataFrame) \
-                or "kwh" not in self.intervals.columns \
+                or list(self.intervals.columns) != ["kwh"] \
                 or not isinstance(self.intervals.index, pd.DatetimeIndex) \
                 or self.intervals.empty:
-            raise SchemaError("intervals must be a validated interval frame")
+            raise SchemaError(
+                "intervals must be a validated interval frame with "
+                "exactly one kwh column")
+        if self.intervals.index.tz is not None:
+            raise SchemaError(
+                "interval timestamps must be local wall time with "
+                "no UTC offset")
+        dtype = self.intervals["kwh"].dtype
+        if dtype == bool or not pd.api.types.is_numeric_dtype(dtype):
+            raise SchemaError(
+                f"interval kwh must be numeric, got dtype {dtype}; "
+                "strings and booleans are not coerced")
         _validate_series(self.intervals)
+        for method in ("marginal_price", "fixed_charge"):
+            if not callable(getattr(self.tariff, method, None)):
+                raise SchemaError(
+                    f"tariff must provide {method}(); see the tariff "
+                    "interface in this module")
+        if self.bills is not None:
+            _validate_bills_frame(self.bills)
 
 
 def _price_series(intervals: pd.DataFrame, tariff) -> pd.Series:
-    return pd.Series(
-        [tariff.marginal_price(ts) for ts in intervals.index],
-        index=intervals.index, dtype=float)
+    prices = []
+    for ts in intervals.index:
+        price = tariff.marginal_price(ts)
+        if isinstance(price, bool) or not isinstance(
+                price, (int, float, np.integer, np.floating)) \
+                or not math.isfinite(float(price)) or float(price) < 0:
+            raise SchemaError(
+                f"tariff marginal price at {ts} must be finite and "
+                f"nonnegative, got {price!r}")
+        prices.append(float(price))
+    return pd.Series(prices, index=intervals.index, dtype=float)
 
 
 def summarize_household(dataset: HouseholdDataset) -> dict:
@@ -510,7 +645,15 @@ def summarize_household(dataset: HouseholdDataset) -> dict:
     peak = None
     is_peak = getattr(tariff, "is_peak", None)
     if callable(is_peak):
-        mask = np.array([bool(is_peak(ts)) for ts in iv.index])
+        flags = []
+        for ts in iv.index:
+            flag = is_peak(ts)
+            if not isinstance(flag, (bool, np.bool_)):
+                raise SchemaError(
+                    f"tariff is_peak({ts}) must return a boolean, "
+                    f"got {flag!r}")
+            flags.append(bool(flag))
+        mask = np.array(flags)
         peak_kwh = float(iv["kwh"].to_numpy()[mask].sum())
         peak = {"peak_kwh": round(peak_kwh, 4),
                 "peak_kwh_pct": round(100 * peak_kwh / total, 2) if total else 0.0}
