@@ -495,12 +495,40 @@ def tariff_replay(iv, plan='194', supply=DEFAULT_SUPPLY, schedule_version=None,
     return costs, np.asarray(price)
 
 def shapley_bill_change(old, new):
-    """Exact symmetric attribution over usage, timing, rates and fixed items."""
+    """Exact symmetric attribution over usage, timing, rates and fixed items.
+
+    Inputs are validated before any division: a zero-usage period
+    has peak share 0 by definition here (its stored prices still
+    price the counterfactuals), while negative usage, peak usage
+    above total usage, negative prices and non-finite values raise
+    ValueError instead of producing a confident attribution for an
+    impossible bill. Fixed items may be negative (credits and
+    adjustments are real bill lines).
+    """
+    import math as _math
+    for label, bill in (('old', old), ('new', new)):
+        for field in ('kwh', 'peak_kwh', 'peak_price', 'offpeak_price',
+                      'basic_usd', 'mfc_usd', 'der_usd',
+                      'other_taxes_usd'):
+            value = bill[field]
+            if isinstance(value, bool) or not isinstance(
+                    value, (int, float)) or not _math.isfinite(value):
+                raise ValueError(
+                    f'{label} bill {field} must be a finite number, '
+                    f'got {value!r}')
+        if bill['kwh'] < 0 or bill['peak_kwh'] < 0:
+            raise ValueError(f'{label} bill usage must be nonnegative')
+        if bill['peak_kwh'] > bill['kwh']:
+            raise ValueError(
+                f'{label} bill peak_kwh exceeds total kwh')
+        if bill['peak_price'] < 0 or bill['offpeak_price'] < 0:
+            raise ValueError(f'{label} bill prices must be nonnegative')
     def value(state):
         n, timing, rates, fixed = state
         q = (new if n else old)['kwh']
         source = new if timing else old
-        p = source['peak_kwh'] / source['kwh']
+        p = (source['peak_kwh'] / source['kwh']
+             if source['kwh'] > 0 else 0.0)
         source = new if rates else old
         pp, op = source['peak_price'], source['offpeak_price']
         source = new if fixed else old

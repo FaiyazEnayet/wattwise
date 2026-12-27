@@ -83,7 +83,25 @@ def temperature_sensitivity(hourly_kwh: pd.Series,
     dd = dd.reindex(common)
     X = np.column_stack([np.ones(len(daily)), dd["cdd"], dd["hdd"]])
     y = daily.to_numpy()
-    coef, *_ = np.linalg.lstsq(X, y, rcond=None)
+    # Bounded fit: slopes are constrained nonnegative in the fit
+    # itself. Clipping an unconstrained slope to zero only in the
+    # report (the previous behavior) left the fitted values, R^2
+    # and weather share describing a different model than the
+    # reported slopes whenever the unconstrained slope was negative.
+    from scipy.optimize import lsq_linear
+    # A degree-day column with no variation (a cooling-only summer
+    # has HDD identically zero) cannot identify its slope; leaving
+    # it in the bounded fit returns an arbitrary value for it.
+    # Fit only varying columns and report the rest as zero.
+    varying = [0] + [j for j in (1, 2) if np.ptp(X[:, j]) > 0]
+    coef = np.zeros(3)
+    if len(varying) > 1:
+        coef[varying] = lsq_linear(
+            X[:, varying], y,
+            bounds=(np.array([-np.inf] + [0.0] * (len(varying) - 1)),
+                    np.full(len(varying), np.inf))).x
+    else:
+        coef[0] = float(y.mean())
     yhat = X @ coef
     ss_res = float(np.sum((y - yhat) ** 2))
     ss_tot = float(np.sum((y - y.mean()) ** 2))
@@ -92,8 +110,8 @@ def temperature_sensitivity(hourly_kwh: pd.Series,
     weather_kwh = float(np.sum(np.clip(yhat - base, 0, None)))
     return {
         "base_kwh_per_day": base,
-        "cooling_kwh_per_cdd": max(cool, 0.0),
-        "heating_kwh_per_hdd": max(heat, 0.0),
+        "cooling_kwh_per_cdd": cool,
+        "heating_kwh_per_hdd": heat,
         "r_squared": float(r2),
         "weather_share": float(weather_kwh / max(y.sum(), 1e-9)),
         "days_used": int(len(daily)),

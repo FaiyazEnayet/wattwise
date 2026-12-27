@@ -132,6 +132,54 @@ The report has two separate sections:
 Output is deterministic: the same inputs produce byte-identical
 canonical JSON on repeated runs.
 
+## Explain a bill change
+
+`wattwise explain-bill` answers why a bill moved between two periods,
+using the same interval schema and tariff configs:
+
+```sh
+wattwise explain-bill --baseline-intervals my-home/jan.csv \
+    --current-intervals my-home/feb.csv \
+    --baseline-tariff-json my-home/tariff-jan.json \
+    --current-tariff-json my-home/tariff-feb.json \
+    --baseline-days 31 --current-days 28 \
+    --baseline-temps my-home/jan-temps.csv \
+    --current-temps my-home/feb-temps.csv \
+    --baseline-billed-usd 181.20 --current-billed-usd 224.05
+```
+
+The output decomposes the change into period length, daily usage
+intensity, peak-window timing, effective energy rates and the fixed
+charge. The split is an exact Shapley attribution: the components sum
+to the change, and no factor is privileged by the order it is applied
+in. A longer billing cycle is its own component, so a 35-day bill is
+not blamed on usage. When actual billed amounts are supplied, a sixth
+component carries the change in billed minus modeled (taxes,
+adjustments and anything the tariff interface does not model), and the
+components sum to the billed change.
+
+Daily mean temperatures are a `date,temp_f` CSV covering exactly each
+period's interval dates. With at least 14 complete baseline days, a
+degree-day model fit on the baseline period only estimates how much of
+the daily usage change the temperature difference predicts; the rest is
+reported as residual. The current period never enters its own weather
+fit. Shorter baselines get descriptive degree-day normalization,
+labeled as such, and partial interval days make the weather section
+unavailable rather than filled in. Weather figures are associations
+from supplied temperatures, not causal claims.
+
+Two limits are stated in every output. The rates component is the
+change in effective peak and off-peak prices the periods actually
+faced, so a seasonal schedule lands under rates; peak timing is the
+between-bucket peak share shift only. Peak shares use the current
+tariff's peak definition for both periods, with each tariff's own
+definition reported alongside, so a redefined peak window cannot
+masquerade as a behavior change.
+
+In Python the same decomposition is `wattwise.explain_bill_change`,
+returning a structured `BillExplanation` whose `to_dict()` is the JSON
+the command prints.
+
 ## The public synthetic fixture
 
 Public CI cannot use any real household's files, so

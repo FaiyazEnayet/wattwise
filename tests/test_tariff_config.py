@@ -48,7 +48,12 @@ def test_pseg194_config_is_exact_default():
 def test_pseg194_default_reproduces_13_bills():
     history = Rate194History()
     assert len(history.periods) == 13
-    assert history.max_error() <= 0.0049 + 1e-9
+    # Unrounded worst error is $0.004927 (2026-04-06), inside half
+    # a cent. It rounds to $0.0049 at four decimals, which is how
+    # it was previously reported; max_error no longer rounds its
+    # own verdict, so the bound asserted here is the true one.
+    assert history.max_error() == pytest.approx(0.004927, abs=1e-6)
+    assert history.max_error() <= 0.005
 
 
 def test_synthetic_second_tariff_prices_household():
