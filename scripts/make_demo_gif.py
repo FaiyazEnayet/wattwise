@@ -80,7 +80,7 @@ def main():
         ax.xaxis.label.set_color(FG)
         ax.yaxis.label.set_color(FG)
     fig.tight_layout(pad=2.5, rect=[0, 0.04, 1, 0.94])
-    fig.suptitle("wattwise — home energy analytics   |   "
+    fig.suptitle("wattwise: home energy analytics   |   "
                  f"flat ${m['bill_flat_30d']:.0f}  →  "
                  f"optimized ${m['bill_tou_30d'] - m['opt_savings']:.0f}/mo",
                  color=FG, fontsize=13, y=0.98)

@@ -3,7 +3,7 @@
 Bill forecasting, time-of-use vs flat rate comparison, a
 linear-programming load-shifting optimizer, appliance disaggregation,
 anomaly detection, weather correlation, and what-if scenarios
-(solar, EV, heat pump) — all against real PSEG Long Island
+(solar, EV, heat pump), all against real PSEG Long Island
 residential rate structures.
 """
 
