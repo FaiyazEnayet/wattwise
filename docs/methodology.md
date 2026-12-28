@@ -26,7 +26,7 @@ The published weekday 15:00 through 19:00 peak window uses a federal holiday cal
 
 ## Bill reconstruction and changes
 
-Peak and off-peak kWh are priced separately at the recorded delivery plus supply rates. Basic service, MFC, DER and the remaining adjustments are then added. The maximum unrounded reconstruction difference across the 13 detailed bills is approximately $0.005136. That is an accounting check on stored inputs, not an out-of-sample forecast.
+Peak and off-peak kWh are priced separately at the recorded delivery plus supply rates. Basic service, MFC, DER and the remaining adjustments are then added. The maximum unrounded reconstruction difference across the 13 detailed bills is approximately $0.005136 when `decision_analysis.py` `reconcile_bills` sums the CSV rounded dollar lines (`mfc_usd`, `der_usd`, feeding `demo/analysis.json`), and $0.004927 (within half a cent) when `rates.py` `Rate194History.bill_for` recomputes MFC and DER from per-kWh rates. Both are accounting checks on stored inputs, not out-of-sample forecasts.
 
 The portal's rounded September grouping of approximately $82 energy plus $27 fees is not treated as $27 of pure taxes. The detailed ledger separates service, usage-linked fees and other adjustments. Rate-specific future taxes are not inferred by applying an unexplained flat percentage.
 
@@ -147,4 +147,3 @@ Every build of the decision report records an evidence manifest inside `demo/ana
 Two checks keep the frozen outputs honest. First, `scripts/make_dashboard.py --reuse-analysis` recomputes the manifest from the current inputs and code and refuses to reuse the stored report when the digests differ, or when the stored report has no manifest. Second, `scripts/verify_frozen_outputs.py` rebuilds the report and dashboard in a temporary copy of the worktree and fails when the committed `demo/analysis.json` differs from the clean rebuild (canonical JSON comparison: sorted keys, canonical float rendering, non-finite values rejected) or when the compiled dashboard structure differs (a normalized digest with the embedded report payload masked; `--strict` compares the dashboard byte for byte). The workflow step that runs the verifier in CI is a separate one-line addition, recorded with the change that introduced the verifier; with that step in place, a stale committed report fails the build instead of sitting unnoticed.
 
 All values published from the frozen report reconcile to the sections above: regenerating the report after the tariff versioning work changed no published number; it added the tariff version fields and this manifest, and nothing else.
-
