@@ -42,9 +42,11 @@ from .insights import (forecast_next_bill, peak_drift, what_if,
 from .household import (FlatTariff, TimeOfUseTariff, HouseholdDataset,
                         SchemaError, build_household_report,
                         load_household_bills, load_household_intervals, load_tariff_config,
-                        rate194_tariff, summarize_household, tariff_from_spec)
+                        rate194_tariff, summarize_household, tariff_from_spec,
+                        interval_coverage)
 from .bill_explainer import (BillExplanation, explain_bill_change,
                              load_daily_temperatures)
+from .tariff_choice import TariffChoice, compare_tariffs
 from .provenance import (Provenance, ProvenanceError, attach_provenance,
                          audit_corpus, canonical_import_violations,
                          classify_entrypoint, classify_path, mark_current,
@@ -85,13 +87,14 @@ __all__ = [
     "FlatTariff", "TimeOfUseTariff", "HouseholdDataset", "SchemaError",
     "build_household_report", "load_household_bills",
     "load_household_intervals", "load_tariff_config", "rate194_tariff", "summarize_household",
-    "tariff_from_spec",
+    "tariff_from_spec", "interval_coverage",
     "Provenance", "ProvenanceError", "attach_provenance", "audit_corpus",
     "canonical_import_violations", "classify_entrypoint", "classify_path",
     "mark_current", "numeric_fingerprint", "provenance_block",
     "require_current", "require_household_claim_source",
     "validate_provenance", "legacy",
     "BillExplanation", "explain_bill_change", "load_daily_temperatures",
+    "TariffChoice", "compare_tariffs",
 ]
 
 __version__ = "1.3.0"

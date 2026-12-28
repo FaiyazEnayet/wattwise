@@ -78,7 +78,7 @@ __all__ = [
     "SchemaError", "FlatTariff", "TimeOfUseTariff", "rate194_tariff",
     "tariff_from_spec", "load_tariff_config", "TARIFF_CONFIG_SCHEMA", "load_household_intervals", "load_household_bills",
     "HouseholdDataset", "summarize_household", "build_household_report",
-    "report_bytes", "REPORT_SCHEMA",
+    "report_bytes", "REPORT_SCHEMA", "interval_coverage",
 ]
 
 REPORT_SCHEMA = "wattwise-household-report/1"
@@ -141,8 +141,23 @@ def load_household_intervals(path, input_format: str = "canonical") -> pd.DataFr
         if frame["kwh"].str.strip().str.lower().isin(
                 ["true", "false"]).any():
             raise SchemaError("interval kwh must be numeric, not boolean")
+        # Canonical timestamps are ISO local wall time. A locale
+        # format such as 01/02/2026 is ambiguous between January 2
+        # and February 1; pandas would silently pick one reading
+        # and price peak hours against the wrong day, so anything
+        # that is not ISO-shaped fails here instead.
+        iso = frame["timestamp"].str.strip().str.fullmatch(
+            r"\d{4}-\d{2}-\d{2}"
+            r"(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?")
+        if not iso.all():
+            bad = frame.loc[~iso, "timestamp"].iloc[0]
+            raise SchemaError(
+                f"interval timestamp {bad!r} is not ISO local wall "
+                "time (YYYY-MM-DDTHH:MM:SS); locale formats are "
+                "ambiguous and are not guessed")
         try:
-            stamps = pd.to_datetime(frame["timestamp"])
+            stamps = pd.to_datetime(frame["timestamp"].str.strip(),
+                                    format="ISO8601")
         except (ValueError, TypeError) as exc:
             raise SchemaError(f"unparseable interval timestamp: {exc}") from exc
         if stamps.isna().any():
@@ -335,6 +350,10 @@ class TimeOfUseTariff:
 
     def is_peak(self, timestamp) -> bool:
         ts = pd.Timestamp(timestamp)
+        if pd.isna(ts):
+            raise ValueError(
+                "timestamp must be a real local time, not NaT; a "
+                "missing timestamp has no peak status to price")
         if ts.weekday() not in self.peak_weekdays:
             return False
         if ts.date() in self.holidays:
@@ -363,18 +382,25 @@ class Rate194Tariff:
             holidays=holidays)
         self.name = self._rate.name
 
+    def _checked(self, timestamp):
+        ts = pd.Timestamp(timestamp)
+        if pd.isna(ts):
+            raise ValueError(
+                "timestamp must be a real local time, not NaT; a "
+                "missing timestamp has no peak status to price")
+        return ts.to_pydatetime()
+
     def is_peak(self, timestamp) -> bool:
         from .rates import is_peak_hour
-        return is_peak_hour(pd.Timestamp(timestamp).to_pydatetime(),
+        return is_peak_hour(self._checked(timestamp),
                             self._rate.holidays)
 
     def marginal_price(self, timestamp) -> float:
-        return self._rate.marginal_price(pd.Timestamp(timestamp).to_pydatetime())
+        return self._rate.marginal_price(self._checked(timestamp))
 
     def energy_charge(self, kwh: float, timestamp) -> float:
         return self._rate.energy_charge(
-            _nonnegative("kwh", kwh),
-            pd.Timestamp(timestamp).to_pydatetime())
+            _nonnegative("kwh", kwh), self._checked(timestamp))
 
     def fixed_charge(self, days: int) -> float:
         return self._rate.fixed_charge(_charge_days(days))
@@ -625,6 +651,77 @@ def _price_series(intervals: pd.DataFrame, tariff) -> pd.Series:
     return pd.Series(prices, index=intervals.index, dtype=float)
 
 
+def _cadence(intervals: pd.DataFrame):
+    """Modal spacing between consecutive intervals, or None."""
+    if len(intervals) < 2:
+        return None
+    diffs = intervals.index.to_series().diff().dropna()
+    return diffs.mode().iloc[0]
+
+
+def interval_coverage(intervals: pd.DataFrame, start=None, end=None) -> dict:
+    """How completely intervals cover a window, on their own cadence.
+
+    The window is [start, end); with no window it is the observed
+    span [first, last + cadence). Cadence is the modal spacing of
+    the whole frame, so a billing period is judged against the
+    meter's own rhythm rather than an assumed one. `complete` is
+    True only when every expected slot is present exactly on the
+    cadence grid; it is False when slots are missing or off-grid,
+    and None when completeness cannot be determined (fewer than
+    two intervals, or a window the cadence does not divide).
+    Nothing is interpolated: a gap is reported, never filled.
+    """
+    cadence = _cadence(intervals)
+    if start is None:
+        start = intervals.index.min()
+    start = pd.Timestamp(start)
+    if end is None:
+        if cadence is None:
+            end = start
+        else:
+            end = intervals.index.max() + cadence
+    end = pd.Timestamp(end)
+    seg = intervals[(intervals.index >= start) & (intervals.index < end)]
+    present = int(len(seg))
+    cadence_minutes = None
+    expected = None
+    complete = None
+    gap_count = 0
+    irregular = False
+    if cadence is not None:
+        cadence_minutes = cadence.total_seconds() / 60.0
+        cadence_minutes = (int(cadence_minutes)
+                           if cadence_minutes == int(cadence_minutes)
+                           else cadence_minutes)
+        span = end - start
+        if span > pd.Timedelta(0) and span % cadence == pd.Timedelta(0):
+            expected = int(span / cadence)
+        if present >= 2:
+            diffs = seg.index.to_series().diff().dropna()
+            gap_count = int((diffs > cadence).sum())
+            irregular = bool((diffs % cadence != pd.Timedelta(0)).any()
+                             or (diffs < cadence).any())
+        if expected is not None:
+            complete = bool(
+                present == expected and not irregular
+                and gap_count == 0
+                and (present == 0 or seg.index.min() == start))
+    return {
+        "window_start": str(start), "window_end": str(end),
+        "cadence_minutes": cadence_minutes,
+        "expected_intervals": expected,
+        "present_intervals": present,
+        "missing_intervals": (None if expected is None
+                              else max(expected - present, 0)),
+        "coverage_pct": (None if not expected
+                         else round(100.0 * present / expected, 2)),
+        "gap_count": gap_count,
+        "irregular_spacing": irregular,
+        "complete": complete,
+    }
+
+
 def summarize_household(dataset: HouseholdDataset) -> dict:
     """Deterministic within-home summary of one household's files."""
     iv = dataset.intervals
@@ -665,6 +762,7 @@ def summarize_household(dataset: HouseholdDataset) -> dict:
             a, b = row.period_start, row.period_end
             seg = iv[(iv.index >= a) & (iv.index < b)]
             interval_kwh = float(seg["kwh"].sum())
+            coverage = interval_coverage(iv, a, b)
             entry = {
                 "period_start": str(a.date()), "period_end": str(b.date()),
                 "interval_kwh": round(interval_kwh, 4),
@@ -673,11 +771,21 @@ def summarize_household(dataset: HouseholdDataset) -> dict:
                 "reconstructed_usd": None,
                 "billed_usd": None if pd.isna(row.bill_usd) else float(row.bill_usd),
                 "reconstruction_difference_usd": None,
+                "coverage_complete": coverage["complete"],
+                "coverage_pct": coverage["coverage_pct"],
+                "missing_intervals": coverage["missing_intervals"],
             }
-            if pd.notna(row.kwh) and row.kwh:
-                entry["difference_pct"] = float(
-                    100 * (interval_kwh / float(row.kwh) - 1))
-            if pd.notna(row.bill_usd):
+            # A period the intervals do not fully cover cannot be
+            # reconciled: pricing the slots that happen to be
+            # present (or only the fixed charge, when none are)
+            # and calling the gap a reconstruction error blames
+            # the tariff for missing data. The entry keeps its
+            # coverage accounting and leaves the comparison null.
+            if coverage["complete"] is True:
+                if pd.notna(row.kwh) and row.kwh:
+                    entry["difference_pct"] = float(
+                        100 * (interval_kwh / float(row.kwh) - 1))
+            if coverage["complete"] is True and pd.notna(row.bill_usd):
                 seg_prices = _price_series(seg, tariff) if len(seg) else prices.iloc[0:0]
                 reconstructed = float((seg["kwh"] * seg_prices).sum()) \
                     + float(tariff.fixed_charge((b - a).days))
@@ -691,6 +799,7 @@ def summarize_household(dataset: HouseholdDataset) -> dict:
         "tariff": str(getattr(tariff, "name", type(tariff).__name__)),
         "first": str(first), "last": str(last), "days": int(days),
         "intervals": int(len(iv)), "cadence_minutes": cadence,
+        "coverage": interval_coverage(iv),
         "total_kwh": round(total, 4),
         "mean_daily_kwh": round(total / days, 4),
         "peak": peak,

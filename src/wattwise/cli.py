@@ -7,6 +7,9 @@ Usage:
         --tariff-json tariff.json
     wattwise explain-bill --baseline-intervals jan.csv \
         --current-intervals feb.csv --tariff-json tariff.json
+    wattwise tariff-choice --intervals intervals.csv \
+        --bills bills.csv --current-tariff-json current.json \
+        --candidate-tariff-json candidate.json
 """
 
 import argparse
@@ -131,6 +134,45 @@ def main(argv=None) -> int:
                          help='Provenance of the input files: observed '
                               'for your own meter files (default), '
                               'demo for synthetic files')
+
+    choice = sub.add_parser(
+        'tariff-choice',
+        help='Compare the current tariff against candidate tariffs '
+             'on the household interval history, guarded by exact '
+             'reproduction of the supplied bills (see '
+             'wattwise.tariff_choice)')
+    choice.add_argument('--intervals', required=True,
+                        help='Interval CSV in the wattwise.household schema')
+    choice.add_argument('--format', default='canonical',
+                        choices=['canonical', 'pseg'],
+                        help='Interval CSV format (default: canonical)')
+    choice.add_argument('--bills', default=None,
+                        help='Optional bill CSV; fully covered periods '
+                             'are scored and the current tariff must '
+                             'reproduce their billed amounts')
+    choice.add_argument('--current-tariff-json', default=None,
+                        help='Current tariff config JSON file')
+    choice.add_argument('--current-tariff', default=None,
+                        choices=['pseg-194'],
+                        help='Built-in current tariff instead of '
+                             '--current-tariff-json')
+    choice.add_argument('--supply-rate', type=float, default=None,
+                        help='Supply rate for a built-in current tariff')
+    choice.add_argument('--candidate-tariff-json', action='append',
+                        required=True, dest='candidate_tariff_json',
+                        help='Candidate tariff config JSON file; '
+                             'repeat for each candidate')
+    choice.add_argument('--tolerance-usd', type=float, default=0.01,
+                        help='Largest per-period bill reproduction '
+                             'error the guard accepts (default: 0.01)')
+    choice.add_argument('--out', default=None,
+                        help='Write the comparison JSON here '
+                             '(default: stdout)')
+    choice.add_argument('--provenance', default='observed',
+                        choices=['observed', 'scenario', 'demo'],
+                        help='Provenance of the input files: observed '
+                             'for your own meter and bill files '
+                             '(default), demo for synthetic files')
     analysis.add_argument('--root', default='.', help='Repository root containing demo input files')
     analysis.add_argument('--out', default='demo/analysis.json')
     args = parser.parse_args(argv)
@@ -246,6 +288,47 @@ def main(argv=None) -> int:
                 note='Operator-declared provenance of the local '
                      'input files.'))
         text_out = json.dumps(result, indent=2, sort_keys=True,
+                              allow_nan=False) + '\n'
+        if args.out:
+            Path(args.out).write_text(text_out, encoding='utf-8')
+            print(f'Wrote {args.out}')
+        else:
+            print(text_out, end='')
+        return 0
+
+    if args.command == 'tariff-choice':
+        import json
+        from pathlib import Path
+        from .household import (SchemaError, load_household_bills,
+                                load_household_intervals,
+                                load_tariff_config)
+        from .tariff_choice import compare_tariffs
+        current = _resolve_tariff(
+            parser, args.current_tariff_json, args.current_tariff,
+            args.supply_rate, 'tariff-choice')
+        try:
+            candidates = [load_tariff_config(path)
+                          for path in args.candidate_tariff_json]
+            result = compare_tariffs(
+                load_household_intervals(args.intervals,
+                                         input_format=args.format),
+                [current, *candidates], current_index=0,
+                bills=(load_household_bills(args.bills)
+                       if args.bills else None),
+                tolerance_usd=args.tolerance_usd)
+        except (SchemaError, ValueError, OSError) as exc:
+            parser.error(str(exc))
+        from .provenance import Provenance, attach_provenance
+        report = attach_provenance(
+            result.to_dict(),
+            Provenance(
+                kind=args.provenance,
+                status='historical' if args.provenance == 'demo'
+                else 'current',
+                source='wattwise.cli.tariff-choice',
+                note='Operator-declared provenance of the local '
+                     'input files.'))
+        text_out = json.dumps(report, indent=2, sort_keys=True,
                               allow_nan=False) + '\n'
         if args.out:
             Path(args.out).write_text(text_out, encoding='utf-8')
