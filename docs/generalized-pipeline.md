@@ -198,3 +198,46 @@ measured household data is read, sampled, perturbed or transformed
 to make it, and rerunning the generator reproduces the committed
 files byte for byte. The synthetic homes exercise the validated path
 end to end; their numbers are not findings about any real household.
+
+## Choose between tariffs
+
+`wattwise tariff-choice` answers whether switching plans would have
+paid on the household's own recorded usage:
+
+```sh
+wattwise tariff-choice --intervals my-home/intervals.csv \
+    --bills my-home/bills.csv \
+    --current-tariff-json my-home/tariff-current.json \
+    --candidate-tariff-json my-home/tariff-tou.json \
+    --candidate-tariff-json my-home/tariff-flat.json
+```
+
+The current tariff can also be the built-in PSEG Rate 194 with
+`--current-tariff pseg-194`. Three rules keep the verdict honest:
+
+- Exact reproduction guard. With bills supplied, the current tariff
+  must reproduce the billed amounts on fully covered periods within
+  `--tolerance-usd` (default one cent). If it cannot, the rate sheet
+  is misdeclared or charges the tariff interface does not model,
+  such as taxes, are present; the recommendation is withheld and
+  the comparison is labeled untrusted. Declare a tolerance that
+  covers the unmodeled charges, or fix the tariff, rather than
+  acting on the comparison. With no bills, the verdict runs on the
+  observed span and is labeled unverified.
+- Coverage accounting. A billed period is scored only when the
+  intervals cover every expected slot on the meter's own cadence.
+  Partial periods are listed with their coverage and excluded,
+  never priced as if the missing slots used no energy.
+- Regret, not just totals. Each tariff reports its total, savings
+  against the current plan, per-period regret against the cheapest
+  plan that period, worst-period regret with the minimax tariff
+  named, period wins, exact break-even scales for candidate energy
+  prices and for household usage, totals under declared
+  energy-price scales, leave-one-period-out winner stability, and
+  a seeded whole-period resampling distribution of the winner and
+  of savings. The resampling describes how much the verdict
+  depends on which observed periods were in the file; it is not a
+  forecast.
+
+The same comparison is available in Python as
+`wattwise.compare_tariffs(intervals, [current, candidate], bills=bills)`.
