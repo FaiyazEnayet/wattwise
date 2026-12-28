@@ -3,7 +3,7 @@
 Flags days whose usage is far from the household's own same-weekday
 baseline (z-score), then explains each flag: which hours drove the
 excess and which appliances they look like, via the disaggregator.
-Output reads like: "Tuesday Oct 6 ran 40% hot — an extra 5.1 kWh,
+Output reads like: "Tuesday Oct 6 ran 40% hot: an extra 5.1 kWh,
 mostly 6-9 PM, looks like water heater + dryer."
 """
 
@@ -95,7 +95,7 @@ def explain_anomaly(hourly: pd.Series, date: dt.date, shapes: dict,
     names = ", ".join(n.replace("_", " ") for n, _ in drivers) or "no single appliance"
     pct = 100 * excess_kwh / max(baseline_profile.sum(), 1e-9)
     text = (f"{date:%A %b %d} ran {pct:.0f}% hot: an extra {excess_kwh:.1f} kWh, "
-            f"peaking {span} — looks like {names}.")
+            f"peaking {span}; looks like {names}.")
     # Top contributing hours for charts.
     top_hours = np.argsort(ex)[-4:][::-1]
     top_hours = [int(h) for h in top_hours if ex[h] > 0.05]

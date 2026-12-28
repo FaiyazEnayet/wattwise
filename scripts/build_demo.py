@@ -3,7 +3,7 @@
 Generates the synthetic 90-day profile, runs the full pipeline
 (disaggregation, forecast, anomalies, weather, optimizer, what-ifs),
 and writes demo/profile.csv + demo/metrics.json. Every number the
-README quotes comes from metrics.json — nothing is hand-typed.
+README quotes comes from metrics.json; nothing is hand-typed.
 """
 
 import datetime as dt
@@ -89,7 +89,7 @@ def main():
     m["opt_savings_pct"] = round(opt.savings_pct, 2)
     m["opt_shifted_kwh"] = round(opt.shifted_kwh, 1)
 
-    # --- Forecast: backtest — fit on 60 days, predict next 7, score ---
+    # --- Forecast: backtest (fit on 60 days, predict next 7, score) ---
     from wattwise.forecast import BillForecaster
     cut = hourly.index[0] + pd.Timedelta(days=60)
     fmodel = BillForecaster().fit(hourly.loc[:cut], temp.loc[:cut])

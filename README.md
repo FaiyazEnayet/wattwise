@@ -40,7 +40,7 @@ WattWise studies my household's electricity use and asks which change is worth m
 | Original export | 39,800 intervals; 4,264.91 kWh; September 19, 2025 through November 7, 2026 at 14:45 |
 | Detailed bills and interval coverage | 13 detailed bills; 12 fully covered by the interval export, all within 0.5% of billed energy. The September 3 to October 2, 2025 bill starts before the export and has partial interval coverage. |
 | Billing history | 15 issued bills: the 13 detailed bills, one earlier history-only bill, and the October 2026 bill documented by its bill email and portal breakdown. |
-| Bill reconstruction | Maximum unrounded difference about $0.005136 over 13 detailed bills, using their stored inputs |
+| Bill reconstruction | Maximum unrounded difference $0.005136 over 13 detailed bills (`reconcile_bills` summing CSV rounded dollar lines, feeding `demo/analysis.json`); `Rate194History.bill_for` recomputes MFC/DER from per-kWh rates with max error $0.004927 (within half a cent) |
 | Standardized annual Rate 194 subtotal | $1,148.17 energy plus service under declared replay assumptions |
 | Cheapest replay alternative | Rate 195 at $1,135.45, $12.71 below Rate 194 under the declared replay assumptions; adjustments sit outside the replay scope |
 | Final 28-day forecast MAE | Weekly persistence 1.749; selected autoregression 1.753 kWh/day |
@@ -50,7 +50,7 @@ WattWise studies my household's electricity use and asks which change is worth m
 | Prequential interval calibration (same 31 origins) | Weekly persistence expanding-quantile 80 percent bands cover 16/23, 14/22 and 8/20 scored origins at 7 / 14 / 28 days with mean widths 48.48 / 72.18 / 130.44 kWh; rolling conformal-like bands cover 21/23, 17/22 and 13/20 at wider mean widths 75.54 / 114.46 / 212.24 kWh; every band uses only earlier calibration origins (0 look-ahead) and coverage is measured, not certified |
 | Cooling conditional holdout MAE | 1.990 kWh/day versus 1.544 for the weekday baseline; the comparison sets a quantified target for the cooling specification |
 
-Money subtotals are shown to cents and MAEs to three decimal places. The $12.71 tariff difference uses the unrounded report subtotals, rather than subtracting the displayed rounded amounts. The bill reconstruction difference is rounded to six decimal places.
+Money subtotals are shown to cents and MAEs to three decimal places. The $12.71 tariff difference uses the unrounded report subtotals, rather than subtracting the displayed rounded amounts. The bill reconstruction difference is rounded to six decimal places: `decision_analysis.py` `reconcile_bills` sums the CSV rounded dollar lines ($0.005136 max, feeding `demo/analysis.json`), while `rates.py` `Rate194History.bill_for` recomputes MFC and DER from per-kWh rates ($0.004927 max, within half a cent).
 
 The billing audit resolves the apparent discrepancy in the reconciliation. An earlier reconciliation included the next billing period's first day and compared some periods against chart-read estimates. Correcting the boundary and using the later detailed extraction removes most of the discrepancy, and the original readings stand as recorded, with the accounting aligned to them. The household uses individual room AC units and has no EV. Assumptions stay editable, every model result stays visible in the report, and savings of every size receive the same scrutiny.
 
