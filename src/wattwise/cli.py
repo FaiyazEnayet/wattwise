@@ -10,6 +10,8 @@ Usage:
     wattwise tariff-choice --intervals intervals.csv \
         --bills bills.csv --current-tariff-json current.json \
         --candidate-tariff-json candidate.json
+    wattwise audit-bill --xml meter.xml --tariff pseg-194 \
+        --billed-usd 12.34
 """
 
 import argparse
@@ -173,6 +175,34 @@ def main(argv=None) -> int:
                         help='Provenance of the input files: observed '
                              'for your own meter and bill files '
                              '(default), demo for synthetic files')
+    audit = sub.add_parser(
+        'audit-bill',
+        help='Audit a Green Button ESPI XML export against a declared '
+             'tariff with DST-aware hour allocation and exact bill diff '
+             '(see wattwise.espi_audit)')
+    audit.add_argument('--xml', required=True,
+                       help='Path to Green Button ESPI XML feed')
+    audit.add_argument('--tariff-json', default=None,
+                       help='Tariff config JSON file')
+    audit.add_argument('--tariff', default=None, choices=['pseg-194'],
+                       help='Built-in tariff to use instead of --tariff-json')
+    audit.add_argument('--supply-rate', type=float, default=None,
+                       help='Supply rate for a built-in tariff')
+    audit.add_argument('--tz', default='America/New_York',
+                       help='IANA household timezone (default: America/New_York)')
+    audit.add_argument('--days', type=int, default=None,
+                       help='Declared billed days (default: inclusive local day span)')
+    audit.add_argument('--billed-usd', type=float, default=None,
+                       help='Actual billed amount in USD for reconciliation diff')
+    audit.add_argument('--tolerance-usd', type=float, default=0.01,
+                       help='Reconciliation tolerance in USD (default: 0.01)')
+    audit.add_argument('--output-format', default='json', choices=['json', 'text'],
+                       help='Report format (default: json)')
+    audit.add_argument('--out', default=None,
+                       help='Write the audit report here (default: stdout)')
+    audit.add_argument('--provenance', default='observed',
+                       choices=['observed', 'scenario', 'demo'],
+                       help='Provenance of the input XML file')
     analysis.add_argument('--root', default='.', help='Repository root containing demo input files')
     analysis.add_argument('--out', default='demo/analysis.json')
     args = parser.parse_args(argv)
@@ -330,6 +360,46 @@ def main(argv=None) -> int:
                      'input files.'))
         text_out = json.dumps(report, indent=2, sort_keys=True,
                               allow_nan=False) + '\n'
+        if args.out:
+            Path(args.out).write_text(text_out, encoding='utf-8')
+            print(f'Wrote {args.out}')
+        else:
+            print(text_out, end='')
+        return 0
+    if args.command == 'audit-bill':
+        import json
+        from pathlib import Path
+        from .contracts import InvalidExportError
+        from .espi_audit import audit_espi_bill, format_audit_text
+        from .provenance import Provenance, attach_provenance
+        tariff = _resolve_tariff(
+            parser, args.tariff_json, args.tariff, args.supply_rate,
+            'audit-bill')
+        try:
+            result = audit_espi_bill(
+                args.xml,
+                tariff,
+                tz=args.tz,
+                billed_days=args.days,
+                billed_usd=args.billed_usd,
+                tolerance_usd=args.tolerance_usd,
+            )
+        except (InvalidExportError, ValueError, OSError) as exc:
+            parser.error(str(exc))
+        if args.output_format == 'text':
+            text_out = format_audit_text(result)
+        else:
+            payload = attach_provenance(
+                result.to_dict(),
+                Provenance(
+                    kind=args.provenance,
+                    status='historical' if args.provenance == 'demo'
+                    else 'current',
+                    source='wattwise.cli.audit-bill',
+                    note='Operator-declared provenance of the local '
+                         'Green Button XML input.'))
+            text_out = json.dumps(payload, indent=2, sort_keys=True,
+                                  allow_nan=False) + '\n'
         if args.out:
             Path(args.out).write_text(text_out, encoding='utf-8')
             print(f'Wrote {args.out}')
