@@ -8,3 +8,4 @@ portfolio_ui/** linguist-vendored=true
 internal/dashboard/portfolio-head.html linguist-generated=true
 internal/dashboard/portfolio-app.js linguist-generated=true
 internal/dashboard/plotly.min.js linguist-vendored=true
+
