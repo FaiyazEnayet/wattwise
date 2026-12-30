@@ -5,8 +5,8 @@
 <p align="center">
   <a href="https://github.com/FaiyazEnayet/wattwise/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/FaiyazEnayet/wattwise/ci.yml?branch=main&amp;label=CI&amp;style=flat-square&amp;labelColor=24292f" alt="CI status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-996515?style=flat-square&amp;labelColor=24292f" alt="MIT license"></a>
-  <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&amp;labelColor=24292f" alt="Python 3.10 or newer">
-  <img src="https://img.shields.io/badge/built%20with-NumPy%20%2B%20SciPy%20%2B%20Plotly-355246?style=flat-square&amp;labelColor=24292f" alt="Built with NumPy, SciPy and Plotly">
+  <img src="https://img.shields.io/badge/Java-17-3776AB?style=flat-square&amp;labelColor=24292f" alt="Java 17">
+  <img src="https://img.shields.io/badge/built%20with-Java%2017%20%2B%20TypeScript-355246?style=flat-square&amp;labelColor=24292f" alt="Built with Java 17 and TypeScript">
 </p>
 
 <p align="center">
@@ -60,51 +60,50 @@ The separate neural benchmark in `demo/neural_forecast.json` uses realized targe
 
 ## Java core
 
-`java/` contains a zero-runtime-dependency Java 17 port of the core tariff pricing, 13-bill reconciliation (`$0.005136` CSV rounded lines and `$0.004927` per-kWh MFC/DER recomputation), `TariffPolicy` fingerprinting, bounded load-shifting and task scheduling, switching regret with bill-reproduction guards, Green Button ESPI XML bill auditing, and Open Tariff Registry validation. It passes 37/37 parity checks across 51 `.java` files and 30/30 exact `BigDecimal` golden vectors in `tests/fixtures/tariff_golden.json`. See [`java/README.md`](java/README.md) for Maven and plain-JDK commands. The `calculator/` TypeScript package remains intact for the browser calculator, and the Python baseline stays on `main` until parity review completes (planned archive tag: `python-v1`).
+`java/` contains the zero-runtime-dependency Java 17 implementation of the core tariff pricing, 13-bill reconciliation (`$0.005136` CSV rounded lines and `$0.004927` per-kWh MFC/DER recomputation), `TariffPolicy` fingerprinting, bounded load-shifting and task scheduling, switching regret with bill-reproduction guards, Green Button ESPI XML bill auditing, and Open Tariff Registry validation. It passes 43/43 parity checks across 56 `.java` files and 30/30 exact `BigDecimal` golden vectors in `tests/fixtures/tariff_golden.json`. See [`java/README.md`](java/README.md) for Maven and plain-JDK commands. The `calculator/` TypeScript package remains intact for the browser calculator. The archived Python baseline is available at tag `python-v1`.
 
 ## Architecture
 
-`src/wattwise/decision_analysis.py` builds the full-history report. `dashboard_ui/decisions.js` contains pure, independently tested browser arithmetic. `scripts/make_dashboard.py` embeds Plotly and the bundled Sora/IBM Plex Mono fonts once and no report data; the dashboard loads the current report from `demo/analysis.json` on each page load. The interface uses native controls, visible focus styles, bounded table scrolling, responsive CSS and reduced-motion rules without a frontend build framework.
+`java/src/main/java/com/wattwise/report/DecisionReportBuilder.java` builds the core report summary. `dashboard_ui/decisions.js` contains pure, independently tested browser arithmetic. The dashboard loads the current report from `demo/analysis.json` on each page load. The interface uses native controls, visible focus styles, bounded table scrolling, responsive CSS and reduced-motion rules without a frontend build framework.
 
-The `wattwise insights` command and its companion modules remain available. Their heuristic bands and seeded experiments stay separate from the chronological evaluation in the dashboard. `demo/analysis.json` is the source for the interface.
+The Java CLI `insights` command and its companion modules remain available. Their heuristic bands and seeded experiments stay separate from the chronological evaluation in the dashboard. `demo/analysis.json` is the source for the interface.
 
 ## Run locally
 
 ```sh
-python -m pip install -e ".[dev]"
-python -m wattwise.cli analyze --root . --out demo/analysis.json
-python scripts/make_dashboard.py
-python -m pytest tests -q
+mkdir -p build/classes
+javac --release 17 -d build/classes $(find java/src/main/java java/src/test/java -name '*.java')
+java -cp build/classes com.wattwise.ParityRunner
+java -cp build/classes com.wattwise.cli.WattWiseCli analyze --root . --out build/analysis-summary.json
+java -cp build/classes com.wattwise.cli.WattWiseCli reconcile
+java -cp build/classes com.wattwise.cli.WattWiseCli golden-check
 node --test tests/test_dashboard_math.cjs
-python scripts/verify_frozen_outputs.py
+cd calculator
+npm install
+npm run typecheck
+npm test
 ```
 
-Open `docs/dashboard.html` directly. Its core analysis works offline. Optional explicit refreshes:
+Open `docs/dashboard.html` directly. Its core analysis works offline.
 
-```sh
-python scripts/fetch_household_weather.py --latitude <lat> --longitude <lon>  # coordinates are private
-python scripts/make_dashboard.py
-python scripts/make_research_assets.py
-```
-
-Weather metadata records its provider and date range; exact request parameters stay private. The pipeline runs on local files and on-demand steps, with live meter connection, daily scraping, cloud synchronization and appliance automation outside its operating scope. For presentation-only changes, `python scripts/make_dashboard.py --reuse-analysis` uses the stored report only when its manifest digest matches the current inputs, pricing assumptions and analysis code. It refuses reuse when the manifest is missing or the digest differs. Rebuild without that flag after changing those inputs or rules.
+Weather metadata records its provider and date range; exact request parameters stay private. The pipeline runs on local files and on-demand steps, with live meter connection, daily scraping, cloud synchronization and appliance automation outside its operating scope.
 
 ## Use it on another household
 
-The report above is one household's. The `wattwise.household` module generalizes the pipeline: documented, validated schemas for interval and bill CSVs that stay in private local files, a uniform tariff interface (declared flat and time-of-use tariffs from a validated bring-your-own config file, plus Rate 194 as the exact built-in default), and a `wattwise household` command that summarizes a home from its own files. Reports keep within-home results per household and cross-home aggregates separate, and never pool intervals across homes. Public CI exercises this path on a small synthetic fixture (two invented households from a declared seeded process in `wattwise.synthetic`, with a generated example report), so the path is fully testable from the fixture alone. See [the generalized pipeline guide](docs/generalized-pipeline.md) for the schemas and a worked example.
+The report above is one household's. The Java `com.wattwise.household.Household` module generalizes the pipeline: documented, validated schemas for interval and bill CSVs that stay in private local files, a uniform tariff interface (declared flat and time-of-use tariffs from a validated bring-your-own config file, plus Rate 194 as the exact built-in default), and a Java CLI `household` command that summarizes a home from its own files. Reports keep within-home results per household and cross-home aggregates separate, and never pool intervals across homes. Public CI exercises the Java implementation and its synthetic household fixtures, so the path is testable without private household data. See [the generalized pipeline guide](docs/generalized-pipeline.md) for the schemas and a worked example.
 
-When a bill jumps, `wattwise explain-bill` decomposes the change between two periods from the same local files: period length, daily usage intensity, peak-window timing, effective energy rates and the fixed charge, as an exact Shapley attribution whose components sum to the change. Pass a second tariff config when rates changed, actual billed amounts to surface the unexplained residual (taxes and adjustments the tariff does not model) instead of hiding it, and daily mean temperatures to split the usage change into a weather-associated part fit on the baseline period only and a residual. The same decomposition is available in Python as `wattwise.explain_bill_change`.
+When a bill jumps, the Java CLI `explain-bill` command decomposes the change between two periods from the same local files: period length, daily usage intensity, peak-window timing, effective energy rates and the fixed charge, as an exact Shapley attribution whose components sum to the change. Pass a second tariff config when rates changed, actual billed amounts to surface the unexplained residual (taxes and adjustments the tariff does not model) instead of hiding it, and daily mean temperatures to split the usage change into a weather-associated part fit on the baseline period only and a residual. The same decomposition is available in Java as `BillExplainer.explainBillChange`.
 
-When the question is whether to switch plans, `wattwise tariff-choice` prices the current tariff and any number of candidate tariff configs on the same interval history. With a bill file supplied, only periods the intervals fully cover are scored, and the current tariff must first reproduce the actual billed amounts within a declared tolerance before a switch is recommended; a tariff that cannot reproduce its own bills is misdeclared, so the verdict is withheld and the comparison is labeled untrusted instead of inheriting the error. Each plan reports its total, savings against the current plan, per-period regret against the cheapest plan that period, worst-period regret, exact break-even scales for candidate energy prices and for household usage, and how stable the winner is when each period is left out or whole periods are resampled. The same comparison is available in Python as `wattwise.compare_tariffs`.
+When the question is whether to switch plans, the Java CLI `tariff-choice` command prices the current tariff and any number of candidate tariff configs on the same interval history. With a bill file supplied, only periods the intervals fully cover are scored, and the current tariff must first reproduce the actual billed amounts within a declared tolerance before a switch is recommended; a tariff that cannot reproduce its own bills is misdeclared, so the verdict is withheld and the comparison is labeled untrusted instead of inheriting the error. Each plan reports its total, savings against the current plan, per-period regret against the cheapest plan that period, worst-period regret, exact break-even scales for candidate energy prices and for household usage, and how stable the winner is when each period is left out or whole periods are resampled. The same comparison is available in Java as `TariffChoice.compareTariffs`.
 
 ## Data and reproducibility
 
 `demo/pseg_interval_15min.csv` stores interval kWh and average kW. `demo/pseg_rates_detailed.csv` supplies actual rates and accounting components. `demo/pseg_bills.csv` retains the longer history and earlier source estimates. `demo/pseg_appliance_estimates.csv` contains utility dollar estimates. `demo/household_weather.csv` contains Open-Meteo ERA5 reanalysis rather than home-sensor measurements; its provider, date range and units are in `demo/household_weather.metadata.json`. `demo/analysis.json` contains the results and a full evidence manifest: input paths, hashes, row counts and parser/timestamp conventions; pricing assumptions and tariff version; an analysis-code fingerprint; a manifest digest; and build annotations for the environment and Git revision. Build annotations are excluded from the reuse digest. The [methodology](docs/methodology.md) defines source precedence, calendar boundaries, counterfactual assumptions and validation protocols.
 
-The normal `python scripts/verify_frozen_outputs.py` check compares the report at nine significant digits after normalizing its build annotations, and checks the dashboard structure and application code with the Plotly bundle masked out. The artifacts pass that check. The dashboard loads the current report from `demo/analysis.json` on each page load. The optional `--strict` dashboard byte comparison varies across environments with different Plotly builds, and the check suite treats the normalized comparison above as the reproducibility standard.
+The Java `ParityRunner` and CLI `golden-check` commands verify the current implementation against the recorded reconciliation figures and tariff golden vectors. The dashboard loads the current report from `demo/analysis.json` on each page load.
 
 <!-- BEGIN REGISTERED RUNS -->
-Every published number in the Evidence table traces to a registered run in `experiments/registry.jsonl`. Each run records its artifact hash, input hashes, temporal split, and a reproduction command; `python scripts/verify_frozen_outputs.py` validates the registry and fails if an artifact is missing or changed.
+Every published number in the Evidence table traces to a registered run preserved with the archived Python baseline. The table keeps the original run IDs, artifacts, and reproduction commands for provenance.
 
 | Run ID | Result | Artifact | Reproduce |
 |---|---|---|---|
