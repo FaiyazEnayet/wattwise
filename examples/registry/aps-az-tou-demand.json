@@ -1,0 +1,123 @@
+{
+  "schema": "open-tariff-registry/1",
+  "tariff_id": "aps-az-tou-demand-ref",
+  "utility": "Arizona Public Service",
+  "plan_name": "Residential TOU 3-8 p.m. with Demand Rider (Reference)",
+  "schedule_code": "TOU-DEMAND-REF",
+  "jurisdiction": "US-AZ",
+  "currency": "USD",
+  "timezone": "America/Phoenix",
+  "effective_from": "2026-01-01",
+  "effective_to": null,
+  "fixed_charges": {
+    "service_usd_per_day": 0.427,
+    "monthly_customer_usd": 0.0
+  },
+  "seasons": [
+    {
+      "season_id": "summer",
+      "label": "Summer (May through October)",
+      "months": [5, 6, 7, 8, 9, 10]
+    },
+    {
+      "season_id": "winter",
+      "label": "Winter (November through April)",
+      "months": [1, 2, 3, 4, 11, 12]
+    }
+  ],
+  "tou_windows": [
+    {
+      "window_id": "summer_on_peak",
+      "season_id": "summer",
+      "period": "peak",
+      "weekdays": [0, 1, 2, 3, 4],
+      "start_hour": 15,
+      "end_hour": 20,
+      "exclude_federal_holidays": true,
+      "rate_usd_per_kwh": 0.1316
+    },
+    {
+      "window_id": "summer_off_peak_weekdays",
+      "season_id": "summer",
+      "period": "off_peak",
+      "weekdays": [0, 1, 2, 3, 4],
+      "start_hour": 20,
+      "end_hour": 15,
+      "exclude_federal_holidays": false,
+      "rate_usd_per_kwh": 0.07798
+    },
+    {
+      "window_id": "summer_off_peak_weekends",
+      "season_id": "summer",
+      "period": "off_peak",
+      "weekdays": [5, 6],
+      "start_hour": 0,
+      "end_hour": 24,
+      "exclude_federal_holidays": false,
+      "rate_usd_per_kwh": 0.07798
+    },
+    {
+      "window_id": "winter_on_peak",
+      "season_id": "winter",
+      "period": "peak",
+      "weekdays": [0, 1, 2, 3, 4],
+      "start_hour": 15,
+      "end_hour": 20,
+      "exclude_federal_holidays": true,
+      "rate_usd_per_kwh": 0.11017
+    },
+    {
+      "window_id": "winter_off_peak_weekdays",
+      "season_id": "winter",
+      "period": "off_peak",
+      "weekdays": [0, 1, 2, 3, 4],
+      "start_hour": 20,
+      "end_hour": 15,
+      "exclude_federal_holidays": false,
+      "rate_usd_per_kwh": 0.07798
+    },
+    {
+      "window_id": "winter_off_peak_weekends",
+      "season_id": "winter",
+      "period": "off_peak",
+      "weekdays": [5, 6],
+      "start_hour": 0,
+      "end_hour": 24,
+      "exclude_federal_holidays": false,
+      "rate_usd_per_kwh": 0.07798
+    }
+  ],
+  "demand_riders": [
+    {
+      "rider_id": "summer_on_peak_kw",
+      "season_id": "summer",
+      "kind": "on_peak",
+      "usd_per_kw": 8.4,
+      "measurement_minutes": 60,
+      "ratchet_pct": 0.0,
+      "weekdays": [0, 1, 2, 3, 4],
+      "start_hour": 15,
+      "end_hour": 20,
+      "minimum_kw": 0.0
+    },
+    {
+      "rider_id": "winter_on_peak_kw",
+      "season_id": "winter",
+      "kind": "on_peak",
+      "usd_per_kw": 8.4,
+      "measurement_minutes": 60,
+      "ratchet_pct": 0.0,
+      "weekdays": [0, 1, 2, 3, 4],
+      "start_hour": 15,
+      "end_hour": 20,
+      "minimum_kw": 0.0
+    }
+  ],
+  "provenance": {
+    "status": "synthetic_reference",
+    "source_url": "https://www.aps.com/en/Utility/Regulatory-and-Legal/Rates-Schedules-and-Adjustors",
+    "source_note": "Synthetic reference schedule modeled on the legacy APS residential TOU + 60-minute peak-kW demand charge structure (May-Oct summer, Nov-Apr winter, weekday 15:00-20:00 window). Not an active billed tariff; no measured bills included.",
+    "retrieved_date": "2026-12-29",
+    "measured_bills_included": false
+  }
+}

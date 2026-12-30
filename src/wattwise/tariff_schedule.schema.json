@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wattwise.dev/schemas/tariff_schedule.schema.json",
+  "title": "WattWise Versioned Tariff Schedule",
+  "description": "Strict JSON Schema for src/wattwise/tariff_schedule.json used by the PSEG Long Island replay kernel and tariff sweep.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "effective_from",
+    "effective_to",
+    "source",
+    "service_usd_per_day",
+    "base_supply_usd_per_kwh",
+    "summer_months",
+    "peak_hours",
+    "night_hours",
+    "plans",
+    "notes"
+  ],
+  "properties": {
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[0-9]{4}\\.[0-9]+$"
+    },
+    "effective_from": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "effective_to": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^https?://"
+    },
+    "service_usd_per_day": {
+      "type": "number",
+      "minimum": 0
+    },
+    "base_supply_usd_per_kwh": {
+      "type": "number",
+      "minimum": 0
+    },
+    "summer_months": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 11,
+      "uniqueItems": true,
+      "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 12
+      }
+    },
+    "peak_hours": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start", "end", "weekdays", "exclude_federal_holidays"],
+      "properties": {
+        "start": { "type": "integer", "minimum": 0, "maximum": 23 },
+        "end": { "type": "integer", "minimum": 1, "maximum": 24 },
+        "weekdays": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 7,
+          "uniqueItems": true,
+          "items": { "type": "integer", "minimum": 0, "maximum": 6 }
+        },
+        "exclude_federal_holidays": { "type": "boolean" }
+      }
+    },
+    "night_hours": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start", "end"],
+      "properties": {
+        "start": { "type": "integer", "minimum": 0, "maximum": 23 },
+        "end": { "type": "integer", "minimum": 0, "maximum": 24 }
+      }
+    },
+    "plans": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["180", "194", "195"],
+      "properties": {
+        "180": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["delivery", "summer_high_delivery", "tier_kwh"],
+          "properties": {
+            "delivery": { "type": "number", "minimum": 0 },
+            "summer_high_delivery": { "type": "number", "minimum": 0 },
+            "tier_kwh": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        "194": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["summer", "nonsummer"],
+          "properties": {
+            "summer": { "$ref": "#/$defs/tou194Season" },
+            "nonsummer": { "$ref": "#/$defs/tou194Season" }
+          }
+        },
+        "195": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["summer", "nonsummer"],
+          "properties": {
+            "summer": { "$ref": "#/$defs/tou195Season" },
+            "nonsummer": { "$ref": "#/$defs/tou195Season" }
+          }
+        }
+      }
+    },
+    "notes": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    }
+  },
+  "$defs": {
+    "rateCell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["delivery", "supply_multiplier"],
+      "properties": {
+        "delivery": { "type": "number", "minimum": 0 },
+        "supply_multiplier": { "type": "number", "minimum": 0 }
+      }
+    },
+    "tou194Season": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["peak", "offpeak"],
+      "properties": {
+        "peak": { "$ref": "#/$defs/rateCell" },
+        "offpeak": { "$ref": "#/$defs/rateCell" }
+      }
+    },
+    "tou195Season": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["night", "peak", "offpeak"],
+      "properties": {
+        "night": { "$ref": "#/$defs/rateCell" },
+        "peak": { "$ref": "#/$defs/rateCell" },
+        "offpeak": { "$ref": "#/$defs/rateCell" }
+      }
+    }
+  }
+}

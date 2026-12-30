@@ -203,6 +203,15 @@ def main(argv=None) -> int:
     audit.add_argument('--provenance', default='observed',
                        choices=['observed', 'scenario', 'demo'],
                        help='Provenance of the input XML file')
+    validate = sub.add_parser(
+        'validate-tariff',
+        help='Validate tariff_schedule.json or Open Tariff Registry JSON files')
+    validate.add_argument('paths', nargs='+', help='Tariff JSON files to validate')
+    validate.add_argument('--kind', default='auto',
+                          choices=['auto', 'schedule', 'registry'],
+                          help='Schema format to validate against (default: auto)')
+    validate.add_argument('--json', action='store_true',
+                          help='Emit JSON validation results')
     analysis.add_argument('--root', default='.', help='Repository root containing demo input files')
     analysis.add_argument('--out', default='demo/analysis.json')
     args = parser.parse_args(argv)
@@ -406,6 +415,12 @@ def main(argv=None) -> int:
         else:
             print(text_out, end='')
         return 0
+    if args.command == 'validate-tariff':
+        from .tariff_registry import main as registry_main
+        reg_args = list(args.paths) + ['--kind', args.kind]
+        if args.json:
+            reg_args.append('--json')
+        return registry_main(reg_args)
     parser.print_help()
     return 0
 

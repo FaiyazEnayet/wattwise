@@ -12,6 +12,7 @@ dependencies = ["beautifulsoup4>=4.11",
     "plotly",
     "matplotlib",
     "pillow",
+    "jsonschema>=4.18",
 ]
 
 [project.scripts]
