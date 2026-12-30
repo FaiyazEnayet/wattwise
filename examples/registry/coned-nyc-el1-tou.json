@@ -1,0 +1,80 @@
+{
+  "schema": "open-tariff-registry/1",
+  "tariff_id": "coned-ny-el1-tou",
+  "utility": "Consolidated Edison",
+  "plan_name": "Residential Voluntary Time-of-Use (SC1 Rate II)",
+  "schedule_code": "EL-1-VTOU",
+  "jurisdiction": "US-NY",
+  "currency": "USD",
+  "timezone": "America/New_York",
+  "effective_from": "2026-01-01",
+  "effective_to": null,
+  "fixed_charges": {
+    "service_usd_per_day": 0.0,
+    "monthly_customer_usd": 21.0
+  },
+  "seasons": [
+    {
+      "season_id": "summer",
+      "label": "Summer (June through September)",
+      "months": [6, 7, 8, 9]
+    },
+    {
+      "season_id": "nonsummer",
+      "label": "Non-summer (October through May)",
+      "months": [1, 2, 3, 4, 5, 10, 11, 12]
+    }
+  ],
+  "tou_windows": [
+    {
+      "window_id": "summer_off_peak",
+      "season_id": "summer",
+      "period": "off_peak",
+      "weekdays": [0, 1, 2, 3, 4, 5, 6],
+      "start_hour": 0,
+      "end_hour": 8,
+      "exclude_federal_holidays": false,
+      "rate_usd_per_kwh": 0.0522
+    },
+    {
+      "window_id": "summer_peak",
+      "season_id": "summer",
+      "period": "peak",
+      "weekdays": [0, 1, 2, 3, 4, 5, 6],
+      "start_hour": 8,
+      "end_hour": 24,
+      "exclude_federal_holidays": false,
+      "rate_usd_per_kwh": 0.2786
+    },
+    {
+      "window_id": "nonsummer_off_peak",
+      "season_id": "nonsummer",
+      "period": "off_peak",
+      "weekdays": [0, 1, 2, 3, 4, 5, 6],
+      "start_hour": 0,
+      "end_hour": 8,
+      "exclude_federal_holidays": false,
+      "rate_usd_per_kwh": 0.0522
+    },
+    {
+      "window_id": "nonsummer_peak",
+      "season_id": "nonsummer",
+      "period": "peak",
+      "weekdays": [0, 1, 2, 3, 4, 5, 6],
+      "start_hour": 8,
+      "end_hour": 24,
+      "exclude_federal_holidays": false,
+      "rate_usd_per_kwh": 0.1711
+    }
+  ],
+  "provenance": {
+    "status": "published_rate_reference",
+    "source_url": "https://www.coned.com/en/accounts-billing/your-bill/time-of-use",
+    "source_note": "Published Con Edison residential voluntary TOU delivery rates and $21.00 monthly customer charge; excludes utility surcharges and ESCO/supply variation. No measured bills included.",
+    "retrieved_date": "2026-12-29",
+    "measured_bills_included": false
+  },
+  "notes": [
+    "Con Edison also notes a summer weekday super-peak period (14:00-18:00) for full-service supply customers; omitted here so base delivery windows remain non-overlapping."
+  ]
+}

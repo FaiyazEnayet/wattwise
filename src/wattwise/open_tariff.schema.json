@@ -1,0 +1,240 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wattwise.dev/schemas/open_tariff.schema.json",
+  "title": "Open Tariff Registry v1",
+  "description": "Strict JSON Schema for generalized utility tariffs supporting TOU windows, tiered energy blocks, seasonal schedules, demand riders, and explicit provenance.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "tariff_id",
+    "utility",
+    "plan_name",
+    "jurisdiction",
+    "currency",
+    "timezone",
+    "effective_from",
+    "effective_to",
+    "fixed_charges",
+    "seasons",
+    "tou_windows",
+    "provenance"
+  ],
+  "properties": {
+    "schema": {
+      "const": "open-tariff-registry/1"
+    },
+    "tariff_id": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 80,
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "utility": { "type": "string", "minLength": 1 },
+    "plan_name": { "type": "string", "minLength": 1 },
+    "schedule_code": { "type": "string", "minLength": 1 },
+    "jurisdiction": { "type": "string", "minLength": 2 },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "timezone": { "type": "string", "minLength": 1 },
+    "effective_from": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "effective_to": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "fixed_charges": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["service_usd_per_day", "monthly_customer_usd"],
+      "properties": {
+        "service_usd_per_day": { "type": "number", "minimum": 0 },
+        "monthly_customer_usd": { "type": "number", "minimum": 0 }
+      }
+    },
+    "seasons": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": { "$ref": "#/$defs/season" }
+    },
+    "tou_windows": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/touWindow" }
+    },
+    "energy_tiers": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/energyTier" }
+    },
+    "demand_riders": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/demandRider" }
+    },
+    "provenance": {
+      "$ref": "#/$defs/provenance"
+    },
+    "notes": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    }
+  },
+  "$defs": {
+    "season": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["season_id", "months"],
+      "properties": {
+        "season_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$"
+        },
+        "label": { "type": "string", "minLength": 1 },
+        "months": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "uniqueItems": true,
+          "items": { "type": "integer", "minimum": 1, "maximum": 12 }
+        }
+      }
+    },
+    "touWindow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "window_id",
+        "season_id",
+        "period",
+        "weekdays",
+        "start_hour",
+        "end_hour",
+        "exclude_federal_holidays",
+        "rate_usd_per_kwh"
+      ],
+      "properties": {
+        "window_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$"
+        },
+        "season_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$"
+        },
+        "period": {
+          "type": "string",
+          "enum": ["peak", "super_peak", "part_peak", "off_peak", "super_off_peak", "night", "flat"]
+        },
+        "weekdays": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 7,
+          "uniqueItems": true,
+          "items": { "type": "integer", "minimum": 0, "maximum": 6 }
+        },
+        "start_hour": { "type": "integer", "minimum": 0, "maximum": 23 },
+        "end_hour": { "type": "integer", "minimum": 0, "maximum": 24 },
+        "exclude_federal_holidays": { "type": "boolean" },
+        "rate_usd_per_kwh": { "type": "number", "minimum": 0 },
+        "delivery_usd_per_kwh": { "type": "number", "minimum": 0 },
+        "supply_usd_per_kwh": { "type": "number", "minimum": 0 }
+      }
+    },
+    "energyTier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tier_id", "season_id", "up_to_kwh", "adjustment_usd_per_kwh"],
+      "properties": {
+        "tier_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$"
+        },
+        "season_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$"
+        },
+        "up_to_kwh": {
+          "type": ["number", "null"],
+          "exclusiveMinimum": 0
+        },
+        "adjustment_usd_per_kwh": {
+          "type": "number",
+          "minimum": -1.0,
+          "maximum": 5.0
+        },
+        "description": { "type": "string", "minLength": 1 }
+      }
+    },
+    "demandRider": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rider_id",
+        "season_id",
+        "kind",
+        "usd_per_kw",
+        "measurement_minutes",
+        "ratchet_pct"
+      ],
+      "properties": {
+        "rider_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$"
+        },
+        "season_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["non_coincident", "on_peak", "coincident"]
+        },
+        "usd_per_kw": { "type": "number", "minimum": 0 },
+        "measurement_minutes": {
+          "type": "integer",
+          "enum": [15, 30, 60]
+        },
+        "ratchet_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "weekdays": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 7,
+          "uniqueItems": true,
+          "items": { "type": "integer", "minimum": 0, "maximum": 6 }
+        },
+        "start_hour": { "type": "integer", "minimum": 0, "maximum": 23 },
+        "end_hour": { "type": "integer", "minimum": 1, "maximum": 24 },
+        "minimum_kw": { "type": "number", "minimum": 0 }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "source_note", "measured_bills_included"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["published_rate_reference", "synthetic_reference", "standardized_replay"]
+        },
+        "source_url": {
+          "type": "string",
+          "pattern": "^https?://"
+        },
+        "source_note": { "type": "string", "minLength": 1 },
+        "retrieved_date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "measured_bills_included": { "const": false }
+      }
+    }
+  }
+}

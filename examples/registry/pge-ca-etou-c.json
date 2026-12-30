@@ -1,0 +1,107 @@
+{
+  "schema": "open-tariff-registry/1",
+  "tariff_id": "pge-ca-etou-c",
+  "utility": "Pacific Gas and Electric",
+  "plan_name": "Time-of-Use Peak Pricing 4-9 p.m. Every Day (E-TOU-C)",
+  "schedule_code": "E-TOU-C",
+  "jurisdiction": "US-CA",
+  "currency": "USD",
+  "timezone": "America/Los_Angeles",
+  "effective_from": "2026-06-01",
+  "effective_to": null,
+  "fixed_charges": {
+    "service_usd_per_day": 0.0,
+    "monthly_customer_usd": 0.0
+  },
+  "seasons": [
+    {
+      "season_id": "summer",
+      "label": "Summer (June through September)",
+      "months": [6, 7, 8, 9]
+    },
+    {
+      "season_id": "winter",
+      "label": "Winter (October through May)",
+      "months": [1, 2, 3, 4, 5, 10, 11, 12]
+    }
+  ],
+  "tou_windows": [
+    {
+      "window_id": "summer_peak",
+      "season_id": "summer",
+      "period": "peak",
+      "weekdays": [0, 1, 2, 3, 4, 5, 6],
+      "start_hour": 16,
+      "end_hour": 21,
+      "exclude_federal_holidays": false,
+      "rate_usd_per_kwh": 0.522
+    },
+    {
+      "window_id": "summer_off_peak",
+      "season_id": "summer",
+      "period": "off_peak",
+      "weekdays": [0, 1, 2, 3, 4, 5, 6],
+      "start_hour": 21,
+      "end_hour": 16,
+      "exclude_federal_holidays": false,
+      "rate_usd_per_kwh": 0.399
+    },
+    {
+      "window_id": "winter_peak",
+      "season_id": "winter",
+      "period": "peak",
+      "weekdays": [0, 1, 2, 3, 4, 5, 6],
+      "start_hour": 16,
+      "end_hour": 21,
+      "exclude_federal_holidays": false,
+      "rate_usd_per_kwh": 0.398
+    },
+    {
+      "window_id": "winter_off_peak",
+      "season_id": "winter",
+      "period": "off_peak",
+      "weekdays": [0, 1, 2, 3, 4, 5, 6],
+      "start_hour": 21,
+      "end_hour": 16,
+      "exclude_federal_holidays": false,
+      "rate_usd_per_kwh": 0.368
+    }
+  ],
+  "energy_tiers": [
+    {
+      "tier_id": "summer_baseline",
+      "season_id": "summer",
+      "up_to_kwh": 300.0,
+      "adjustment_usd_per_kwh": -0.0814,
+      "description": "Illustrative monthly baseline allowance credit (actual allowance varies by climate territory and heating source)."
+    },
+    {
+      "tier_id": "summer_over_baseline",
+      "season_id": "summer",
+      "up_to_kwh": null,
+      "adjustment_usd_per_kwh": 0.0,
+      "description": "Usage above baseline allowance billed at full TOU rate."
+    },
+    {
+      "tier_id": "winter_baseline",
+      "season_id": "winter",
+      "up_to_kwh": 300.0,
+      "adjustment_usd_per_kwh": -0.0814,
+      "description": "Illustrative monthly baseline allowance credit (actual allowance varies by climate territory and heating source)."
+    },
+    {
+      "tier_id": "winter_over_baseline",
+      "season_id": "winter",
+      "up_to_kwh": null,
+      "adjustment_usd_per_kwh": 0.0,
+      "description": "Usage above baseline allowance billed at full TOU rate."
+    }
+  ],
+  "provenance": {
+    "status": "published_rate_reference",
+    "source_url": "https://www.pge.com/en/account/rate-plans/time-of-use-rate-plans.html",
+    "source_note": "Published PG&E E-TOU-C 4-9 p.m. every-day windows and baseline-credit structure with representative June 2026 headline rates ($0.0814/kWh credit; 300 kWh baseline cutoff is illustrative). No measured bills included.",
+    "retrieved_date": "2026-12-29",
+    "measured_bills_included": false
+  }
+}
