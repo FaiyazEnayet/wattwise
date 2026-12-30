@@ -89,7 +89,13 @@ public final class ParityRunner {
                 new TestCase("decisionReportBuilderPreservesExactReconciliation", Pass4ModulesParityTest::decisionReportBuilderPreservesExactReconciliation),
                 new TestCase("tournamentDecisionRuleMatchesSpec", Pass5ModulesParityTest::tournamentDecisionRuleMatchesSpec),
                 new TestCase("tinyMlpForwardAndAdamFitWork", Pass5ModulesParityTest::tinyMlpForwardAndAdamFitWork),
-                new TestCase("outerWindowHarnessAndLegacyNamespaceWork", Pass5ModulesParityTest::outerWindowHarnessAndLegacyNamespaceWork)
+                new TestCase("outerWindowHarnessAndLegacyNamespaceWork", Pass5ModulesParityTest::outerWindowHarnessAndLegacyNamespaceWork),
+                new TestCase("demoProfileCalibratesAndIsDeterministic", Pass6ParityCompletionTest::demoProfileCalibratesAndIsDeterministic),
+                new TestCase("whatIfScenariosMatchRatesAndValidate", Pass6ParityCompletionTest::whatIfScenariosMatchRatesAndValidate),
+                new TestCase("weatherModelCompleteDaysAndBoundedOls", Pass6ParityCompletionTest::weatherModelCompleteDaysAndBoundedOls),
+                new TestCase("taskSchedulerMatchesBruteForceAndCertifies", Pass6ParityCompletionTest::taskSchedulerMatchesBruteForceAndCertifies),
+                new TestCase("tariffPolicyHelpersMatchPython", Pass6ParityCompletionTest::tariffPolicyHelpersMatchPython),
+                new TestCase("allFiveNewCliCommandsWork", Pass6ParityCompletionTest::allFiveNewCliCommandsWork)
         );
 
         for (TestCase tc : suite) {
