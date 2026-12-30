@@ -1,6 +1,6 @@
 # WattWise Java Core
 
-Zero-runtime-dependency Java 17 port of WattWise's core tariff, reconciliation, switching-regret, Green Button ESPI XML audit, Open Tariff Registry validation, and load-shifting optimization modules.
+Zero-runtime-dependency Java 17 implementation of WattWise's core tariff, reconciliation, switching-regret, Green Button ESPI XML audit, Open Tariff Registry validation, and load-shifting optimization modules.
 
 ## Modules
 
@@ -15,7 +15,7 @@ Zero-runtime-dependency Java 17 port of WattWise's core tariff, reconciliation, 
 - `com.wattwise.choice.TariffChoice`: Switching-regret analyzer with bill-reproduction guard (`passed` / `failed` / `unverified`), coverage accounting, minimax regret, leave-one-period-out stability, break-even scales, and seeded period-block bootstrap.
 - `com.wattwise.espi.EspiAudit`: Strict Green Button ESPI XML Atom feed parser (XXE disabled) and deterministic bill-audit engine.
 - `com.wattwise.registry.TariffRegistryValidator`: Fail-closed structural and semantic validator for `tariff_schedule.json` and `open-tariff-registry/1` tariff files.
-- `com.wattwise.cli.WattWiseCli`: Unified CLI entrypoint (`reconcile`, `validate-tariff`, `audit-bill`, `golden-check`).
+- `com.wattwise.cli.WattWiseCli`: Unified CLI entrypoint (`insights`, `analyze`, `household`, `explain-bill`, `tariff-choice`, `reconcile`, `validate-tariff`, `audit-bill`, `golden-check`, `report-summary`, `measured-summary`, `supply-grid`).
 
 ## Build and test
 
@@ -37,4 +37,4 @@ java -cp build/classes com.wattwise.cli.WattWiseCli golden-check
 
 ## Migration status
 
-Python remains on `main` while parity is reviewed. Before retiring Python modules, tag the frozen Python baseline as `python-v1`. The browser `calculator/` package (TypeScript) remains intact so the live calculator continues running unchanged.
+Java 17 is the implementation on `main`. The archived Python baseline is available at tag `python-v1`. The browser `calculator/` package (TypeScript) remains intact so the live calculator continues running unchanged.
