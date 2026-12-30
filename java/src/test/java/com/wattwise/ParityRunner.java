@@ -95,7 +95,11 @@ public final class ParityRunner {
                 new TestCase("weatherModelCompleteDaysAndBoundedOls", Pass6ParityCompletionTest::weatherModelCompleteDaysAndBoundedOls),
                 new TestCase("taskSchedulerMatchesBruteForceAndCertifies", Pass6ParityCompletionTest::taskSchedulerMatchesBruteForceAndCertifies),
                 new TestCase("tariffPolicyHelpersMatchPython", Pass6ParityCompletionTest::tariffPolicyHelpersMatchPython),
-                new TestCase("allFiveNewCliCommandsWork", Pass6ParityCompletionTest::allFiveNewCliCommandsWork)
+                new TestCase("allFiveNewCliCommandsWork", Pass6ParityCompletionTest::allFiveNewCliCommandsWork),
+                new TestCase("exactMatchesBruteForceZeroGap", JointEvHvacParityTest::exactMatchesBruteForceZeroGap),
+                new TestCase("rate194SummerWeekdaySavesVsBaseline", JointEvHvacParityTest::rate194SummerWeekdaySavesVsBaseline),
+                new TestCase("demandChargeCouplingExactVsBruteForce", JointEvHvacParityTest::demandChargeCouplingExactVsBruteForce),
+                new TestCase("infeasibleDeadlineDetectedCleanly", JointEvHvacParityTest::infeasibleDeadlineDetectedCleanly)
         );
 
         for (TestCase tc : suite) {
