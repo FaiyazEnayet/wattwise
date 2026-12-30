@@ -147,3 +147,8 @@ Every build of the decision report records an evidence manifest inside `demo/ana
 Two checks keep the frozen outputs honest. First, `scripts/make_dashboard.py --reuse-analysis` recomputes the manifest from the current inputs and code and refuses to reuse the stored report when the digests differ, or when the stored report has no manifest. Second, `scripts/verify_frozen_outputs.py` rebuilds the report and dashboard in a temporary copy of the worktree and fails when the committed `demo/analysis.json` differs from the clean rebuild (canonical JSON comparison: sorted keys, canonical float rendering, non-finite values rejected) or when the compiled dashboard structure differs (a normalized digest with the embedded report payload masked; `--strict` compares the dashboard byte for byte). The workflow step that runs the verifier in CI is a separate one-line addition, recorded with the change that introduced the verifier; with that step in place, a stale committed report fails the build instead of sitting unnoticed.
 
 All values published from the frozen report reconcile to the sections above: regenerating the report after the tariff versioning work changed no published number; it added the tariff version fields and this manifest, and nothing else.
+
+
+## Java 17 parity core
+
+A parallel zero-runtime-dependency Java 17 implementation lives in `java/` (see `java/README.md`). It reproduces both 13-bill reconciliation paths (`$0.005136` from CSV rounded dollar lines and `$0.004927` from per-kWh MFC/DER recomputation), all 30 golden vectors in `tests/fixtures/tariff_golden.json`, the ESPI XML audit fixture, and all Open Tariff Registry reference tariffs. Python remains preserved alongside the Java port until the `python-v1` archive tag is created.

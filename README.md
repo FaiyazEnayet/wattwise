@@ -58,6 +58,10 @@ The forecast results draw a clear line between selection and holdout performance
 
 The separate neural benchmark in `demo/neural_forecast.json` uses realized target-day weather, which makes it a conditional benchmark with a distinct role from a forecast using only information available in advance. It records the lowest reported one-step selection MAE, and the final holdout sets the mark for the next iteration. `demo/forecast_tournament.json` evaluates a separate no-future-weather protocol and records the adoption of weekly persistence under that protocol. Both benchmarks sit in `demo/` as standalone evidence files, separate from the shipped dashboard. The frozen report selects `ridge_ar` on the earlier selection window, and the tournament records its own protocol-specific verdict.
 
+## Java core
+
+`java/` contains a zero-runtime-dependency Java 17 port of the core tariff pricing, 13-bill reconciliation (`$0.005136` CSV rounded lines and `$0.004927` per-kWh MFC/DER recomputation), `TariffPolicy` fingerprinting, bounded load-shifting and task scheduling, switching regret with bill-reproduction guards, Green Button ESPI XML bill auditing, and Open Tariff Registry validation. It passes 37/37 parity checks across 51 `.java` files and 30/30 exact `BigDecimal` golden vectors in `tests/fixtures/tariff_golden.json`. See [`java/README.md`](java/README.md) for Maven and plain-JDK commands. The `calculator/` TypeScript package remains intact for the browser calculator, and the Python baseline stays on `main` until parity review completes (planned archive tag: `python-v1`).
+
 ## Architecture
 
 `src/wattwise/decision_analysis.py` builds the full-history report. `dashboard_ui/decisions.js` contains pure, independently tested browser arithmetic. `scripts/make_dashboard.py` embeds Plotly and the bundled Sora/IBM Plex Mono fonts once and no report data; the dashboard loads the current report from `demo/analysis.json` on each page load. The interface uses native controls, visible focus styles, bounded table scrolling, responsive CSS and reduced-motion rules without a frontend build framework.
