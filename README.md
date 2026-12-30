@@ -15,6 +15,8 @@
   <a href="#run-locally"><img src="https://img.shields.io/badge/Run-Locally-193128?style=for-the-badge&amp;labelColor=0b1915" alt="Run it locally"></a>
 </p>
 
+Live interactive dashboard: [faiyazenayet.github.io/wattwise/docs/dashboard.html](https://faiyazenayet.github.io/wattwise/docs/dashboard.html).
+
 WattWise studies my household's electricity use and asks which change is worth making, and what evidence would show that it saved money. It uses 39,800 real fifteen-minute smart-meter readings, 13 detailed utility bills, an additional earlier bill and matched town-level weather. Original measurements, reconstructed accounting, forecasts and counterfactual scenarios remain distinct.
 
 <p align="center"><a href="https://faiyazenayet.github.io/wattwise/docs/dashboard.html"><img src="docs/analysis-demo.gif" alt="Chronological measured electricity"></a></p>
@@ -60,7 +62,7 @@ The separate neural benchmark in `demo/neural_forecast.json` uses realized targe
 
 ## Java core
 
-`java/` contains the zero-runtime-dependency Java 17 implementation of the core tariff pricing, 13-bill reconciliation (`$0.005136` CSV rounded lines and `$0.004927` per-kWh MFC/DER recomputation), `TariffPolicy` fingerprinting, bounded load-shifting and task scheduling, switching regret with bill-reproduction guards, Green Button ESPI XML bill auditing, and Open Tariff Registry validation. It passes 43/43 parity checks across 56 `.java` files and 30/30 exact `BigDecimal` golden vectors in `tests/fixtures/tariff_golden.json`. See [`java/README.md`](java/README.md) for Maven and plain-JDK commands. The `calculator/` TypeScript package remains intact for the browser calculator. The archived Python baseline is available at tag `python-v1`.
+`java/` contains the zero-runtime-dependency Java 17 implementation of the core tariff pricing, 13-bill reconciliation (`$0.005136` CSV rounded lines and `$0.004927` per-kWh MFC/DER recomputation), `TariffPolicy` fingerprinting, bounded load-shifting and task scheduling, switching regret with bill-reproduction guards, Green Button ESPI XML bill auditing, and Open Tariff Registry validation. It passes the 47/47 `ParityRunner` parity gate across 58 `.java` files and 30/30 exact `BigDecimal` golden vectors in `tests/fixtures/tariff_golden.json`. Run `bash java/scripts/build_jar.sh` to build a zero-dependency executable JAR (`dist/wattwise.jar`). See [`java/README.md`](java/README.md) for Maven and plain-JDK commands. The `calculator/` TypeScript package remains intact for the browser calculator. The archived Python baseline is available at tag `python-v1`.
 
 ## Architecture
 
@@ -74,6 +76,7 @@ The Java CLI `insights` command and its companion modules remain available. Thei
 mkdir -p build/classes
 javac --release 17 -d build/classes $(find java/src/main/java java/src/test/java -name '*.java')
 java -cp build/classes com.wattwise.ParityRunner
+bash java/scripts/build_jar.sh
 java -cp build/classes com.wattwise.cli.WattWiseCli analyze --root . --out build/analysis-summary.json
 java -cp build/classes com.wattwise.cli.WattWiseCli reconcile
 java -cp build/classes com.wattwise.cli.WattWiseCli golden-check
