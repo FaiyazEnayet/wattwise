@@ -9,25 +9,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-java@v4
         with:
-          python-version: "3.12"
-      - name: Install dependencies
+          distribution: temurin
+          java-version: "17"
+      - name: Compile Java 17 sources and tests
         run: |
-          python -m pip install --upgrade pip
-          pip install pytest
-          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-          if [ -f pyproject.toml ]; then pip install -e ".[dev]" 2>/dev/null || pip install -e .; fi
-      - name: Run tests
-        run: python -m pytest tests/ -q
+          mkdir -p /tmp/wattwise-classes
+          find java/src/main/java java/src/test/java -name '*.java' > /tmp/wattwise-sources.txt
+          javac --release 17 -d /tmp/wattwise-classes @/tmp/wattwise-sources.txt
+      - name: Run Java parity test suite
+        run: java -cp /tmp/wattwise-classes com.wattwise.ParityRunner
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
       - name: Verify browser decision arithmetic
         run: node --test tests/test_dashboard_math.cjs
-      - name: Run runtime benchmark
-        run: python evaluation/benchmark_runtime.py
-      - name: Rebuild real data dashboard
-        run: python scripts/make_dashboard.py
-      - name: Verify frozen outputs match a clean rebuild
-        run: python scripts/verify_frozen_outputs.py
