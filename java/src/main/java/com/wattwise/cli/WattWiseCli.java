@@ -1,12 +1,15 @@
 package com.wattwise.cli;
 
 import com.wattwise.espi.EspiAudit;
+import com.wattwise.measured.MeasuredData;
 import com.wattwise.rates.BillReconciler;
 import com.wattwise.rates.Rate194;
 import com.wattwise.rates.Rate194History;
 import com.wattwise.rates.TariffSchedule;
 import com.wattwise.registry.JsonValue;
 import com.wattwise.registry.TariffRegistryValidator;
+import com.wattwise.report.DecisionReportBuilder;
+import com.wattwise.tariff.TariffSweep;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -39,6 +42,9 @@ public final class WattWiseCli {
             case "validate-tariff" -> cmdValidateTariff(args);
             case "audit-bill" -> cmdAuditBill(args);
             case "golden-check" -> cmdGoldenCheck(args);
+            case "report-summary" -> cmdReportSummary(args);
+            case "measured-summary" -> cmdMeasuredSummary(args);
+            case "supply-grid" -> cmdSupplyGrid(args);
             default -> {
                 System.err.println("Unknown command: " + cmd);
                 printUsage();
@@ -54,6 +60,9 @@ public final class WattWiseCli {
                   wattwise validate-tariff [--kind auto|schedule|registry] [--json] <file...>
                   wattwise audit-bill --xml <file> [--billed-usd <amt>] [--tz America/New_York] [--tolerance 0.01] [--json]
                   wattwise golden-check [--schedule src/wattwise/tariff_schedule.json] [--golden tests/fixtures/tariff_golden.json]
+                  wattwise report-summary [--bills demo/pseg_bills.csv] [--details demo/pseg_rates_detailed.csv]
+                  wattwise measured-summary [--bills demo/pseg_bills.csv]
+                  wattwise supply-grid [--details demo/pseg_rates_detailed.csv]
                 """);
     }
 
@@ -183,6 +192,38 @@ public final class WattWiseCli {
             passed++;
         }
         System.out.printf("Golden check passed: %d/%d vectors exact%n", passed, fixtures.size());
+        return 0;
+    }
+
+    private static int cmdReportSummary(String[] args) throws Exception {
+        Path billsPath = Path.of(flagValue(args, "--bills", "demo/pseg_bills.csv"));
+        Path detailsPath = Path.of(flagValue(args, "--details", "demo/pseg_rates_detailed.csv"));
+        Map<String, Object> summary = DecisionReportBuilder.buildCoreSummary(billsPath, detailsPath);
+        System.out.println(JsonValue.stringifyPretty(summary));
+        return 0;
+    }
+
+    private static int cmdMeasuredSummary(String[] args) throws Exception {
+        Path billsPath = Path.of(flagValue(args, "--bills", "demo/pseg_bills.csv"));
+        MeasuredData.HistorySummary ms = MeasuredData.historySummary(billsPath);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("billed_periods", ms.billedPeriods());
+        out.put("bills_total_usd", ms.billsTotalUsd());
+        out.put("measured_kwh_periods", ms.measuredKwhPeriods());
+        out.put("measured_kwh_total", ms.measuredKwhTotal());
+        out.put("chart_estimated_kwh_periods", ms.chartEstimatedKwhPeriods());
+        out.put("chart_estimated_kwh_total", ms.chartEstimatedKwhTotal());
+        out.put("seasonal_max_kwh", ms.seasonalMaxKwh());
+        out.put("seasonal_min_kwh", ms.seasonalMinKwh());
+        out.put("seasonal_ratio", ms.seasonalRatio());
+        System.out.println(JsonValue.stringifyPretty(out));
+        return 0;
+    }
+
+    private static int cmdSupplyGrid(String[] args) throws Exception {
+        Path detailsPath = Path.of(flagValue(args, "--details", "demo/pseg_rates_detailed.csv"));
+        List<Double> grid = TariffSweep.documentedSupplyGrid(detailsPath);
+        System.out.println(JsonValue.stringifyPretty(grid));
         return 0;
     }
 

@@ -77,7 +77,19 @@ public final class ParityRunner {
                 new TestCase("insightsWhatIfMatchesPythonScaling", ExtendedModulesParityTest::insightsWhatIfMatchesPythonScaling),
                 new TestCase("calibrationScoresAndBandsMatchPython", ExtendedModulesParityTest::calibrationScoresAndBandsMatchPython),
                 new TestCase("weatherSensitivityRecoversNonNegativeSlopes", ExtendedModulesParityTest::weatherSensitivityRecoversNonNegativeSlopes),
-                new TestCase("billForecasterAndWeeklyNaive", ExtendedModulesParityTest::billForecasterAndWeeklyNaive)
+                new TestCase("billForecasterAndWeeklyNaive", ExtendedModulesParityTest::billForecasterAndWeeklyNaive),
+                new TestCase("tariffSweepMatchesPython", Pass3ModulesParityTest::tariffSweepMatchesPython),
+                new TestCase("tariffSensitivityMatchesCoreRules", Pass3ModulesParityTest::tariffSensitivityMatchesCoreRules),
+                new TestCase("calibrationDriftMatchesPython", Pass3ModulesParityTest::calibrationDriftMatchesPython),
+                new TestCase("weatherFalsificationMatchesPython", Pass3ModulesParityTest::weatherFalsificationMatchesPython),
+                new TestCase("contractsAndProvenanceAndMeasuredMatchPython", Pass3ModulesParityTest::contractsAndProvenanceAndMeasuredMatchPython),
+                new TestCase("greenButtonIngestMatchesPython", Pass4ModulesParityTest::greenButtonIngestMatchesPython),
+                new TestCase("horizonOriginsAndForecastExperimentsMatchPython", Pass4ModulesParityTest::horizonOriginsAndForecastExperimentsMatchPython),
+                new TestCase("appliancesAnalyzeSyntheticAndAuditMatchPython", Pass4ModulesParityTest::appliancesAnalyzeSyntheticAndAuditMatchPython),
+                new TestCase("decisionReportBuilderPreservesExactReconciliation", Pass4ModulesParityTest::decisionReportBuilderPreservesExactReconciliation),
+                new TestCase("tournamentDecisionRuleMatchesSpec", Pass5ModulesParityTest::tournamentDecisionRuleMatchesSpec),
+                new TestCase("tinyMlpForwardAndAdamFitWork", Pass5ModulesParityTest::tinyMlpForwardAndAdamFitWork),
+                new TestCase("outerWindowHarnessAndLegacyNamespaceWork", Pass5ModulesParityTest::outerWindowHarnessAndLegacyNamespaceWork)
         );
 
         for (TestCase tc : suite) {
