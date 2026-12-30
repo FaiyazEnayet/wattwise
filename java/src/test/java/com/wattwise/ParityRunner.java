@@ -68,7 +68,16 @@ public final class ParityRunner {
                 new TestCase("espiSampleTouAuditMatchesPython", EspiAndRegistryParityTest::espiSampleTouAuditMatchesPython),
                 new TestCase("espiRejectsMalformedDuplicateOverlapNegative", EspiAndRegistryParityTest::espiRejectsMalformedDuplicateOverlapNegative),
                 new TestCase("registryValidatesAllReferenceTariffs", EspiAndRegistryParityTest::registryValidatesAllReferenceTariffs),
-                new TestCase("registryRejectsSemanticViolations", EspiAndRegistryParityTest::registryRejectsSemanticViolations)
+                new TestCase("registryRejectsSemanticViolations", EspiAndRegistryParityTest::registryRejectsSemanticViolations),
+                new TestCase("billExplainerFiveFactorShapleyExact", ExtendedModulesParityTest::billExplainerFiveFactorShapleyExact),
+                new TestCase("billExplainerFourFactorShapleyExact", ExtendedModulesParityTest::billExplainerFourFactorShapleyExact),
+                new TestCase("householdTariffConfigAndDstCoverage", ExtendedModulesParityTest::householdTariffConfigAndDstCoverage),
+                new TestCase("disaggregatorNnlsRecoversExactComponents", ExtendedModulesParityTest::disaggregatorNnlsRecoversExactComponents),
+                new TestCase("anomalyDetectorFlagsHighWeekdayAndExplains", ExtendedModulesParityTest::anomalyDetectorFlagsHighWeekdayAndExplains),
+                new TestCase("insightsWhatIfMatchesPythonScaling", ExtendedModulesParityTest::insightsWhatIfMatchesPythonScaling),
+                new TestCase("calibrationScoresAndBandsMatchPython", ExtendedModulesParityTest::calibrationScoresAndBandsMatchPython),
+                new TestCase("weatherSensitivityRecoversNonNegativeSlopes", ExtendedModulesParityTest::weatherSensitivityRecoversNonNegativeSlopes),
+                new TestCase("billForecasterAndWeeklyNaive", ExtendedModulesParityTest::billForecasterAndWeeklyNaive)
         );
 
         for (TestCase tc : suite) {
