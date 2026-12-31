@@ -34,7 +34,7 @@ cat << 'MANIFEST' > "${MANIFEST_FILE}"
 Manifest-Version: 1.0
 Main-Class: com.wattwise.cli.WattWiseCli
 Implementation-Title: WattWise Core
-Implementation-Version: 1.3.0
+Implementation-Version: 2.0.0
 MANIFEST
 
 jar --create --file "${OUT_JAR}" --manifest "${MANIFEST_FILE}" -C "${CLASSES_DIR}" .
