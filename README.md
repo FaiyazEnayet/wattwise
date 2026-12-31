@@ -120,7 +120,7 @@ Every published number in the Evidence table traces to a registered run preserve
 
 ## Package
 
-The zero-runtime-dependency Java 17 core is distributed both as a prebuilt executable JAR ([`wattwise-java17.jar.zip`](https://github.com/FaiyazEnayet/wattwise/releases/download/v2.0.0/wattwise-java17.jar.zip) on the [`v2.0.0` release](https://github.com/FaiyazEnayet/wattwise/releases/tag/v2.0.0)) and as Maven coordinates `wattwise:wattwise` on GitHub Packages.
+The zero-runtime-dependency Java 17 core is distributed both as a prebuilt executable JAR ([`wattwise-java17.jar.zip`](https://github.com/FaiyazEnayet/wattwise/releases/download/v2.0.0/wattwise-java17.jar.zip) on the [`v2.0.0` release](https://github.com/FaiyazEnayet/wattwise/releases/tag/v2.0.0)) and as Maven coordinates `wattwise:package` on GitHub Packages.
 
 ```sh
 unzip wattwise-java17.jar.zip

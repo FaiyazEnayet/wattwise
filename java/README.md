@@ -1,6 +1,6 @@
-# WattWise Java 17 Package (`wattwise:wattwise`)
+# WattWise Java 17 Package (`wattwise:package`)
 
-The standalone, zero-runtime-dependency Java 17 core for WattWise (`wattwise:wattwise`, released as `v2.0.0`). It reproduces household electricity bills from 15-minute smart-meter readings and tariff schedules, reconciles end-exclusive billing periods, audits Green Button ESPI XML exports, computes tariff-switching regret, and solves load-shifting schedules.
+The standalone, zero-runtime-dependency Java 17 core for WattWise (`wattwise:package`, released as `v2.0.0`). It reproduces household electricity bills from 15-minute smart-meter readings and tariff schedules, reconciles end-exclusive billing periods, audits Green Button ESPI XML exports, computes tariff-switching regret, and solves load-shifting schedules.
 
 ## Quick start
 
@@ -29,7 +29,7 @@ Add the GitHub Packages repository to your Maven `settings.xml` (or project `pom
 ```xml
 <dependency>
   <groupId>wattwise</groupId>
-  <artifactId>wattwise</artifactId>
+  <artifactId>package</artifactId>
   <version>2.0.0</version>
 </dependency>
 ```
