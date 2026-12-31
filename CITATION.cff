@@ -13,8 +13,8 @@ authors:
     alias: FaiyazEnayet
 repository-code: "https://github.com/FaiyazEnayet/wattwise"
 license: MIT
-version: 1.3.0
-date-released: 2026-12-11
+version: 2.0.0
+date-released: 2026-12-30
 keywords:
   - electricity bills
   - time-of-use tariff

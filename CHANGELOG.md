@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [v2.0.0] - 2026-12-30
+
 ### Changed
 - Cut over `main` from Python to the zero-runtime-dependency Java 17 core (`java/`, 58 `.java` files), preserving `calculator/`, `docs/dashboard.html`, `dashboard_ui/`, `tests/fixtures/`, `tests/test_dashboard_math.cjs`, and `src/wattwise/*.json`. The archived Python baseline is preserved at tag `python-v1` (`3e7a0e4a`).
 - Added the Java 17 joint EV and HVAC co-optimization solver with parity tests, raising `com.wattwise.ParityRunner` to 47/47 passing checks alongside 30/30 exact `BigDecimal` golden vectors in `tests/fixtures/tariff_golden.json` and 13-bill reconciliation (`$0.005136` CSV rounded lines and `$0.004927` per-kWh MFC/DER recomputation).
