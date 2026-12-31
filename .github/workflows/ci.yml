@@ -13,13 +13,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Compile Java 17 sources and tests
-        run: |
-          mkdir -p /tmp/wattwise-classes
-          find java/src/main/java java/src/test/java -name '*.java' > /tmp/wattwise-sources.txt
-          javac --release 17 -d /tmp/wattwise-classes @/tmp/wattwise-sources.txt
+          cache: maven
+      - name: Build and verify Java 17 project with Maven
+        run: mvn -f java/pom.xml -B verify
       - name: Run Java parity test suite
-        run: java -cp /tmp/wattwise-classes com.wattwise.ParityRunner
+        run: java -cp java/target/classes:java/target/test-classes com.wattwise.ParityRunner
       - uses: actions/setup-node@v4
         with:
           node-version: "22"

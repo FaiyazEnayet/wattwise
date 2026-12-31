@@ -62,6 +62,10 @@ The separate neural benchmark in `demo/neural_forecast.json` uses realized targe
 
 `java/` contains the zero-runtime-dependency Java 17 implementation of the core tariff pricing, 13-bill reconciliation (`$0.005136` CSV rounded lines and `$0.004927` per-kWh MFC/DER recomputation), `TariffPolicy` fingerprinting, bounded load-shifting and task scheduling, switching regret with bill-reproduction guards, Green Button ESPI XML bill auditing, and Open Tariff Registry validation. It passes the 47/47 `ParityRunner` parity gate across 58 `.java` files and 30/30 exact `BigDecimal` golden vectors in `tests/fixtures/tariff_golden.json`. Run `bash java/scripts/build_jar.sh` to build a zero-dependency executable JAR (`dist/wattwise.jar`). See [`java/README.md`](java/README.md) for Maven and plain-JDK commands. The `calculator/` TypeScript package remains intact for the browser calculator. The archived Python baseline is available at tag `python-v1`.
 
+### Joint EV and HVAC optimizer
+
+`JointEvHvacOptimizer` (`java/src/main/java/com/wattwise/optimize/JointEvHvacOptimizer.java`) co-optimizes cooling-mode HVAC pre-cooling and deadline-constrained EV charging under a shared residential service-panel demand limit (`baseLoadKw[t] + hvacKw[t] + evKw[t] <= maxTotalKw`). It couples a discrete-time 1R1C thermal comfort model with discrete EV charging levels in pure Java 17 with zero external runtime dependencies, providing `solveExact` (branch-and-bound with admissible lower bounds, achieving a 0.00% optimality gap against brute force on small horizons), `solveBruteForce` verification, `solveBaseline` comparison, and `solveDynamicProgram` for fast 24-hour PSEG Rate 194 scheduling.
+
 ## Architecture
 
 `java/src/main/java/com/wattwise/report/DecisionReportBuilder.java` builds the core report summary. `dashboard_ui/decisions.js` contains pure, independently tested browser arithmetic. The dashboard loads the current report from `demo/analysis.json` on each page load. The interface uses native controls, visible focus styles, bounded table scrolling, responsive CSS and reduced-motion rules without a frontend build framework.
@@ -104,18 +108,18 @@ When the question is whether to switch plans, the Java CLI `tariff-choice` comma
 The Java `ParityRunner` and CLI `golden-check` commands verify the current implementation against the recorded reconciliation figures and tariff golden vectors. The dashboard loads the current report from `demo/analysis.json` on each page load.
 
 <!-- BEGIN REGISTERED RUNS -->
-Every published number in the Evidence table traces to a registered run preserved with the archived Python baseline. The table keeps the original run IDs, artifacts, and reproduction commands for provenance.
+Every published number in the Evidence table traces to a registered run preserved on the archived `python-v1` tag. Check out `python-v1` to reproduce the original Python scripts below.
 
 | Run ID | Result | Artifact | Reproduce |
 |---|---|---|---|
-| `calibration-drift-e6` | Calibration drift benchmark (E6) | `demo/calibration_drift.json` | `python scripts/run_calibration_drift.py` |
-| `calibration-p8` | Prequential calibration and uncertainty hardening (P8) | `demo/calibration.json` | `python scripts/run_calibration.py` |
-| `forecast-tournament-e1` | Forecast model tournament (E1) | `demo/forecast_tournament.json` | `python scripts/run_forecast_tournament.py` |
-| `frozen-report-v1-2-0` | Frozen report (November 2026 inputs) | `demo/analysis.json` | `python scripts/make_dashboard.py` |
-| `horizon-origins-ww11` | Many-origin cumulative horizon evaluation (WW11) | `demo/horizon_origins.json` | `python scripts/run_horizon_origins.py` |
-| `model-audit-p9` | Model audit suite, ablations and shift tests (P9) | `demo/model_audit.json` | `python scripts/run_model_audit.py` |
-| `neural-benchmark-fixed` | Neural forecaster benchmark (FIXED-neural) | `demo/neural_forecast.json` | `python scripts/run_neural_forecast.py` |
-| `weather-falsification-e4` | Weather association falsification (E4) | `demo/weather_falsification.json` | `python scripts/run_weather_falsification.py` |
+| `calibration-drift-e6` | Calibration drift benchmark (E6) | `demo/calibration_drift.json` | `git checkout python-v1 && python scripts/run_calibration_drift.py` |
+| `calibration-p8` | Prequential calibration and uncertainty hardening (P8) | `demo/calibration.json` | `git checkout python-v1 && python scripts/run_calibration.py` |
+| `forecast-tournament-e1` | Forecast model tournament (E1) | `demo/forecast_tournament.json` | `git checkout python-v1 && python scripts/run_forecast_tournament.py` |
+| `frozen-report-v1-2-0` | Frozen report (November 2026 inputs) | `demo/analysis.json` | `git checkout python-v1 && python scripts/make_dashboard.py` |
+| `horizon-origins-ww11` | Many-origin cumulative horizon evaluation (WW11) | `demo/horizon_origins.json` | `git checkout python-v1 && python scripts/run_horizon_origins.py` |
+| `model-audit-p9` | Model audit suite, ablations and shift tests (P9) | `demo/model_audit.json` | `git checkout python-v1 && python scripts/run_model_audit.py` |
+| `neural-benchmark-fixed` | Neural forecaster benchmark (FIXED-neural) | `demo/neural_forecast.json` | `git checkout python-v1 && python scripts/run_neural_forecast.py` |
+| `weather-falsification-e4` | Weather association falsification (E4) | `demo/weather_falsification.json` | `git checkout python-v1 && python scripts/run_weather_falsification.py` |
 <!-- END REGISTERED RUNS -->
 
 ## Package
