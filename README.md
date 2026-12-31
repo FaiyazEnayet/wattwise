@@ -118,6 +118,17 @@ Every published number in the Evidence table traces to a registered run preserve
 | `weather-falsification-e4` | Weather association falsification (E4) | `demo/weather_falsification.json` | `python scripts/run_weather_falsification.py` |
 <!-- END REGISTERED RUNS -->
 
+## Package
+
+The zero-runtime-dependency Java 17 core is distributed both as a prebuilt executable JAR ([`wattwise-java17.jar.zip`](https://github.com/FaiyazEnayet/wattwise/releases/download/v2.0.0/wattwise-java17.jar.zip) on the [`v2.0.0` release](https://github.com/FaiyazEnayet/wattwise/releases/tag/v2.0.0)) and as Maven coordinates `wattwise:wattwise` on GitHub Packages.
+
+```sh
+unzip wattwise-java17.jar.zip
+java -jar wattwise.jar --help
+```
+
+See the full [package manual](java/README.md) for Maven setup, authentication, source builds, and module layout.
+
 ## Limitations
 
 - Scope: one household and roughly one seasonal cycle; results describe this household, and the household module extends the same pipeline to additional homes.
