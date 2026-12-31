@@ -45,7 +45,7 @@ jobs:
         run: |
           mvn --batch-mode deploy:deploy-file \
             -Dfile=dist/wattwise-java17.jar \
-            -DgroupId=faiyaz \
+            -DgroupId=wattwise \
             -DartifactId=wattwise \
             -Dversion="${{ steps.version.outputs.version }}" \
             -Dpackaging=jar \
