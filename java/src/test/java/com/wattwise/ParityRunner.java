@@ -99,7 +99,11 @@ public final class ParityRunner {
                 new TestCase("exactMatchesBruteForceZeroGap", JointEvHvacParityTest::exactMatchesBruteForceZeroGap),
                 new TestCase("rate194SummerWeekdaySavesVsBaseline", JointEvHvacParityTest::rate194SummerWeekdaySavesVsBaseline),
                 new TestCase("demandChargeCouplingExactVsBruteForce", JointEvHvacParityTest::demandChargeCouplingExactVsBruteForce),
-                new TestCase("infeasibleDeadlineDetectedCleanly", JointEvHvacParityTest::infeasibleDeadlineDetectedCleanly)
+                new TestCase("infeasibleDeadlineDetectedCleanly", JointEvHvacParityTest::infeasibleDeadlineDetectedCleanly),
+                new TestCase("randomizedPropertyInvariantsMatchBruteForce", JointEvHvacParityTest::randomizedPropertyInvariantsMatchBruteForce),
+                new TestCase("zeroPriceAndPeakDemandOnlyBoundaries", JointEvHvacParityTest::zeroPriceAndPeakDemandOnlyBoundaries),
+                new TestCase("panelCapCouplingForcesSequentialScheduling", JointEvHvacParityTest::panelCapCouplingForcesSequentialScheduling),
+                new TestCase("invalidProblemInputsRejected", JointEvHvacParityTest::invalidProblemInputsRejected)
         );
 
         for (TestCase tc : suite) {
